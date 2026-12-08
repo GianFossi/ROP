@@ -89,21 +89,6 @@ module Validation =
         | Failed (first, rest), Failed (second, others) ->
             Failed (first, Messages.append rest (Messages.append (Messages.singleton second) others))
 
-    /// <summary>Renames the property paths of a result; a clean success is returned as is, without allocating.</summary>
-    /// <param name="rename">The change applied to every message.</param>
-    /// <param name="result">The result of a child or item validator.</param>
-    /// <returns>The result with the renamed messages.</returns>
-    let private rename (rename: ValidationItem -> ValidationItem) (result: Returns<unit, ValidationItem>) =
-        match result with
-        | Succeeded (_, warnings) when warnings.IsEmpty -> result
-        | _ -> Returns.mapMessages rename result
-
-    /// <summary>Combines the results of independent checks, in order.</summary>
-    /// <param name="results">The results to combine, read once.</param>
-    /// <returns>Every error of the failing checks; if none fails, every warning.</returns>
-    let private collect (results: seq<Returns<unit, ValidationItem>>) : Returns<unit, ValidationItem> =
-        Seq.fold combine valid results
-
     /// <summary>
     /// Internal, type-erased representation of a single "validate this property" declaration inside a
     /// <c>ValidatorBuilder</c> computation expression.
@@ -601,9 +586,15 @@ module Validation =
 
         let comparator propertyName (items:seq<'validatorTargetType>) =
             // Each item is validated independently; its messages get the item's index in the property path.
-            items
-            |> Seq.mapi (fun index item -> validatorFunc item |> rename (buildIndexedPropertyName propertyName index))
-            |> collect
+            // A clean item costs nothing: the renaming is only built when there is something to rename.
+            let mutable total = valid
+            let mutable index = 0
+            for item in items do
+                match validatorFunc item with
+                | Succeeded (_, NoMessages) -> ()
+                | result -> total <- combine total (Returns.mapMessages (buildIndexedPropertyName propertyName index) result)
+                index <- index + 1
+            total
         comparator
 
     /// <summary>
@@ -693,7 +684,9 @@ module Validation =
         let buildPrefixedPropertyName error =
             if String.IsNullOrEmpty error.property then { error with property = propertyPath }
             else { error with property = sprintf "%s.%s" propertyPath error.property }
-        validatorFunc value |> rename buildPrefixedPropertyName
+        match validatorFunc value with
+        | Succeeded (_, NoMessages) as clean -> clean
+        | result -> Returns.mapMessages buildPrefixedPropertyName result
 
     /// <summary>
     /// Creates a sub-validator that only runs a nested validator when <paramref name="predicate"/> holds for

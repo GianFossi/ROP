@@ -615,16 +615,16 @@ type ReturnsTaskBuilder() =
     /// <returns>The result of the loop.</returns>
     member _.While(guard: unit -> bool, body: unit -> Task<Returns<unit,'M>>) : Task<Returns<unit,'M>> =
         task {
-            let mutable warnings : Messages<'M> = Messages.empty
+            let mutable warnings : 'M list = []
             let mutable failure : Returns<unit,'M> option = None
             while failure.IsNone && guard () do
                 let! r = body ()
                 match r with
-                | Succeeded ((), msgs) -> warnings <- Messages.append warnings msgs
-                | Failed (first, rest) -> failure <- Some (failureAfter warnings first rest)
+                | Succeeded ((), msgs) -> warnings <- Messages.prependReversed warnings msgs
+                | Failed (first, rest) -> failure <- Some (failureAfter (Messages.ofList (List.rev warnings)) first rest)
             match failure with
             | Some f -> return f
-            | None -> return Succeeded ((), warnings)
+            | None -> return Succeeded ((), Messages.ofList (List.rev warnings))
         }
 
     /// <summary>Implements <c>for x in s do body</c> as a <c>while</c> over the sequence's enumerator.</summary>

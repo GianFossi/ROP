@@ -95,23 +95,26 @@ module ReturnsCases =
     /// <summary>Matches a <c>Returns</c> as a Success with its warnings, or a Failure with its errors.</summary>
     /// <param name="returns">The input <c>Returns</c>.</param>
     /// <returns>The matching case with the messages as a list.</returns>
-    let (|Success|Failure|) (returns: Returns<'TSuccess,'TMessage>) =
+    let inline (|Success|Failure|) (returns: Returns<'TSuccess,'TMessage>) =
         match returns with
+        // Matching on the case lets the compiler drop the intermediate objects when there are no messages.
+        | Succeeded (value, NoMessages) -> Success (value, [])
         | Succeeded (value, warnings) -> Success (value, warnings.AsList)
+        | Failed (first, NoMessages) -> Failure [ first ]
         | Failed (first, rest) -> Failure (first :: rest.AsList)
 
     /// <summary>Builds a Success.</summary>
     /// <param name="value">The value.</param>
     /// <param name="warnings">The warnings, oldest first.</param>
     /// <returns>The Success.</returns>
-    let Success (value: 'TSuccess, warnings: 'TMessage list) : Returns<'TSuccess,'TMessage> =
+    let inline Success (value: 'TSuccess, warnings: 'TMessage list) : Returns<'TSuccess,'TMessage> =
         Succeeded (value, Messages.ofList warnings)
 
     /// <summary>Builds a Failure.</summary>
     /// <param name="errors">The errors: at least one.</param>
     /// <returns>The Failure.</returns>
     /// <exception cref="System.ArgumentException">When <paramref name="errors"/> is empty.</exception>
-    let Failure (errors: 'TMessage list) : Returns<'TSuccess,'TMessage> =
+    let inline Failure (errors: 'TMessage list) : Returns<'TSuccess,'TMessage> =
         match errors with
         | first :: rest -> Failed (first, Messages.ofList rest)
         | [] -> invalidArg (nameof errors) "A Failure needs at least one message"
@@ -122,7 +125,7 @@ module ReturnsCases =
     let errorsOf (returns: Returns<'TSuccess,'TMessage>) : Messages<'TMessage> =
         match returns with
         | Failed (first, rest) -> Messages.append (Messages.singleton first) rest
-        | Succeeded _ -> Messages.empty
+        | Succeeded _ -> NoMessages
 
     /// <summary>Builds a Failure from a collection of errors.</summary>
     /// <param name="errors">The errors: at least one.</param>
@@ -159,8 +162,8 @@ module Returns =
     /// </summary>
     /// <param name="x">The input value.</param>
     /// <returns>A Success carrying <paramref name="x"/> and an empty warning list.</returns>
-    let ok<'TSuccess,'TMessage> (x:'TSuccess) : Returns<'TSuccess,'TMessage> =
-        Succeeded (x, Messages.empty)
+    let inline ok<'TSuccess,'TMessage> (x:'TSuccess) : Returns<'TSuccess,'TMessage> =
+        Succeeded (x, NoMessages)
 
     // -------------------------------------------------------------------------------------- //
 
@@ -170,7 +173,7 @@ module Returns =
     /// <param name="msg">The Warning Message associated to the Success value.</param>
     /// <param name="x">The Success value.</param>
     /// <returns>A Success carrying <paramref name="x"/> and a single-element warning list containing <paramref name="msg"/>.</returns>
-    let warn<'TSuccess,'TMessage> (msg:'TMessage) (x:'TSuccess) : Returns<'TSuccess,'TMessage> =
+    let inline warn<'TSuccess,'TMessage> (msg:'TMessage) (x:'TSuccess) : Returns<'TSuccess,'TMessage> =
         Succeeded (x, Messages.singleton msg)
 
     /// <summary>
@@ -262,7 +265,7 @@ module Returns =
     /// <returns>The input unchanged when it is a Failure or its value satisfies the predicate; otherwise a Failure of <paramref name="message"/> followed by the former warnings.</returns>
     let inline filter (predicate: 'TSuccess -> bool) (message: 'TMessage) (returns: Returns<'TSuccess,'TMessage>) : Returns<'TSuccess,'TMessage> =
         match returns with
-        | Succeeded (value, msgs) when not (predicate value) -> failureAfter msgs message Messages.empty
+        | Succeeded (value, msgs) when not (predicate value) -> failureAfter msgs message NoMessages
         | _ -> returns
 
     /// <summary>
@@ -280,7 +283,7 @@ module Returns =
     /// <returns>The input unchanged when it is a Failure or its value satisfies the predicate; otherwise a Failure of the built message followed by the former warnings.</returns>
     let inline filterWith (predicate: 'TSuccess -> bool) (buildMessage: 'TSuccess -> 'TMessage) (returns: Returns<'TSuccess,'TMessage>) : Returns<'TSuccess,'TMessage> =
         match returns with
-        | Succeeded (value, msgs) when not (predicate value) -> failureAfter msgs (buildMessage value) Messages.empty
+        | Succeeded (value, msgs) when not (predicate value) -> failureAfter msgs (buildMessage value) NoMessages
         | _ -> returns
 
     // -------------------------------------------------------------------------------------- //
@@ -290,8 +293,8 @@ module Returns =
     /// </summary>
     /// <param name="msg">The Failure Message associated to the Failure status.</param>
     /// <returns>A Failure carrying a single-element error list containing <paramref name="msg"/>.</returns>
-    let fail<'TSuccess,'TMessage> (msg:'TMessage) : Returns<'TSuccess,'TMessage> =
-        Failed (msg, Messages.empty)
+    let inline fail<'TSuccess,'TMessage> (msg:'TMessage) : Returns<'TSuccess,'TMessage> =
+        Failed (msg, NoMessages)
 
     /// <summary>
     /// Wraps a list of message in a Failure of a <c>Returns</c> (result) type.
@@ -394,7 +397,7 @@ module Returns =
     /// <returns>A Success of the function's result, or a Failure carrying the caught exception.</returns>
     let tryCatch (givenFunction: 'TSuccess1 -> 'TSuccess2) (value:'TSuccess1) : Returns<'TSuccess2,exn> =
         try
-            Succeeded (givenFunction value, Messages.empty)
+            Succeeded (givenFunction value, NoMessages)
         with
         // OutOfMemoryException is deliberately NOT caught: swallowing it would let the process limp along in
         // an unreliable state instead of terminating, which is generally worse than letting it propagate.
@@ -666,8 +669,8 @@ module Returns =
     /// <returns>A warning-free Success of the Ok value, or a single-error Failure of the Error value.</returns>
     let ofPlainResult (result: Result<'TSuccess,'TMessage>) : Returns<'TSuccess,'TMessage> =
         match result with
-        | Result.Ok value -> Succeeded (value, Messages.empty)
-        | Result.Error error -> Failed (error, Messages.empty)
+        | Result.Ok value -> Succeeded (value, NoMessages)
+        | Result.Error error -> Failed (error, NoMessages)
 
     /// <summary>
     /// Converts a <c>Returns</c> (result) container into a plain <c>Result&lt;'TSuccess,'TMessage list&gt;</c>.
@@ -775,9 +778,10 @@ module Returns =
         // (bind sits on the hottest path of any pipeline); appendMessages returns the step's result as-is when there
         // are no warnings to fold in.
         match returns with
+        // The clean step first, matched on the case: the compiler can then drop the intermediate results.
+        | Succeeded (s, NoMessages) -> switchFunction s
         | Succeeded (s, msgs) ->
             match switchFunction s with
-            | next when msgs.IsEmpty -> next
             | Succeeded (value, later) -> Succeeded (value, Messages.append msgs later)
             | Failed (first, rest) -> failureAfter msgs first rest
         | Failed (first, rest) -> Failed (first, rest)
@@ -864,7 +868,7 @@ module Returns =
     let mapWarnings (f: 'TMessage -> 'TMessage) (returns: Returns<'TSuccess,'TMessage>) : Returns<'TSuccess,'TMessage> =
         match returns with
         // No warnings to transform: the result would be identical, so skip re-wrapping.
-        | Succeeded (_, msgs) when msgs.IsEmpty -> returns
+        | Succeeded (_, NoMessages) -> returns
         | Succeeded (value, msgs) -> Succeeded (value, Messages.map f msgs)
         | Failed _             -> returns
 
@@ -903,7 +907,7 @@ module Returns =
         match returns with
         // List.distinct keeps the first occurrence of each element and discards later ones, in list order.
         // Nothing to dedupe with fewer than two warnings (List.distinct would still allocate a hash set).
-        | Succeeded (_, msgs) when msgs.Count <= 1 -> returns
+        | Succeeded (_, msgs) when (match msgs with NoMessages | Single _ -> true | _ -> false) -> returns
         | Succeeded (value, msgs) -> Succeeded (value, Messages.ofList (List.distinct msgs.AsList))
         | Failed _             -> returns
 
@@ -1017,7 +1021,7 @@ module Returns =
         | _ ->
             failureOf (
                 [ errorsOf returns1; errorsOf returns2; errorsOf returns3 ]
-                |> List.fold Messages.append Messages.empty)
+                |> List.fold Messages.append NoMessages)
 
     // -------------------------------------------------------------------------------------- //
 
@@ -1049,7 +1053,7 @@ module Returns =
         | _ ->
             failureOf (
                 [ errorsOf returns1; errorsOf returns2; errorsOf returns3; errorsOf returns4 ]
-                |> List.fold Messages.append Messages.empty)
+                |> List.fold Messages.append NoMessages)
 
     // -------------------------------------------------------------------------------------- //
 
@@ -1147,26 +1151,26 @@ module Returns =
         use e = returns.GetEnumerator()
         let mutable succeeding = true
         let mutable current = Unchecked.defaultof<'SuccessState>
-        let mutable messages : Messages<'Message> = Messages.empty
+        let mutable messages : 'Message list = []
         match state with
-        | Succeeded (s, msgs) -> current <- s; messages <- msgs
-        | Failed (first, rest) -> succeeding <- false; messages <- errorsOf state
+        | Succeeded (s, msgs) -> current <- s; messages <- Messages.prependReversed [] msgs
+        | Failed _ -> succeeding <- false; messages <- Messages.prependReversed [] (errorsOf state)
         while e.MoveNext() do
             match e.Current with
             | Succeeded (v, msgs) ->
                 // After a failure, successful elements contribute nothing.
                 if succeeding then
                     current <- folder current v
-                    messages <- Messages.append messages msgs
+                    messages <- Messages.prependReversed messages msgs
             | Failed _ as failure ->
                 if succeeding then
                     // The first failure discards the warnings collected so far: only errors are reported.
                     succeeding <- false
-                    messages <- errorsOf failure
+                    messages <- Messages.prependReversed [] (errorsOf failure)
                 else
-                    messages <- Messages.append messages (errorsOf failure)
-        if succeeding then Succeeded (current, messages)
-        else failureOf messages
+                    messages <- Messages.prependReversed messages (errorsOf failure)
+        if succeeding then Succeeded (current, Messages.ofList (List.rev messages))
+        else Failure (List.rev messages)
 
     /// <summary>
     /// Threads a state through a sequence of items, one sequential step per item (a monadic fold, "foldM"): each step
@@ -1189,17 +1193,17 @@ module Returns =
     let inline foldSteps (step: 'State -> 'T -> Returns<'State,'TMessage>) (initial: 'State) (items: 'T seq) : Returns<'State,'TMessage> =
         use e = items.GetEnumerator()
         let mutable state = initial
-        let mutable msgsRev : Messages<'TMessage> = Messages.empty
+        let mutable msgsRev : 'TMessage list = []
         let mutable failure = None
         while failure.IsNone && e.MoveNext() do
             match step state e.Current with
             | Succeeded (next, msgs) ->
                 state <- next
-                msgsRev <- Messages.append msgsRev msgs
-            | Failed (first, rest) -> failure <- Some (failureAfter msgsRev first rest)
+                msgsRev <- Messages.prependReversed msgsRev msgs
+            | Failed (first, rest) -> failure <- Some (failureAfter (Messages.ofList (List.rev msgsRev)) first rest)
         match failure with
         | Some f -> f
-        | None   -> Succeeded (state, msgsRev)
+        | None   -> Succeeded (state, Messages.ofList (List.rev msgsRev))
 
     // -------------------------------------------------------------------------------------- //
 
@@ -1304,9 +1308,10 @@ module Returns =
 
         match ( switchFunction1 value ) with
         // First step succeeded: run the second step and fold the first step's warnings into its result.
+        // The clean step first, matched on the case: the compiler can then drop the intermediate results.
+        | Succeeded (s, NoMessages) -> switchFunction2 s
         | Succeeded (s, msgs) ->
             match switchFunction2 s with
-            | next when msgs.IsEmpty -> next
             | Succeeded (value, later) -> Succeeded (value, Messages.append msgs later)
             | Failed (first, rest) -> failureAfter msgs first rest
         // First step failed: short-circuit, the second step never runs.
@@ -1420,14 +1425,14 @@ module Returns =
     /// <returns>A Success of the list of mapped values (all warnings merged, in order) if every element succeeded; otherwise a Failure with every accumulated error, in order.</returns>
     let traverseList (switchFunction: 'TSuccess1 -> Returns<'TSuccess2,'TMessage>) (inputs: 'TSuccess1 list) : Returns<'TSuccess2 list,'TMessage> =
         match inputs with
-        | [] -> Succeeded ([], Messages.empty)
+        | [] -> Succeeded ([], NoMessages)
         | _ ->
             // Values go into a pre-sized buffer and the result list is built back-to-front from it, so each value is
             // consed exactly once (no reversed intermediate list, no accumulator Success per element). Warnings and
             // errors are accumulated in reverse (cheap prepend) and reversed once at the end.
             let values : 'TSuccess2 array = Array.zeroCreate (List.length inputs)
             let mutable failed = false
-            let mutable msgsRev : Messages<'TMessage> = Messages.empty
+            let mutable msgsRev : 'TMessage list = []
             let mutable i = 0
             for x in inputs do
                 match switchFunction x with
@@ -1435,19 +1440,19 @@ module Returns =
                     // Once failed, successes contribute nothing further (their warnings are dropped).
                     if not failed then
                         values.[i] <- v
-                        msgsRev <- Messages.append msgsRev msgs
+                        msgsRev <- Messages.prependReversed msgsRev msgs
                 | Failed _ as failure ->
                     if not failed then
                         failed <- true
-                        msgsRev <- errorsOf failure
+                        msgsRev <- Messages.prependReversed [] (errorsOf failure)
                     else
-                        msgsRev <- Messages.append msgsRev (errorsOf failure)
+                        msgsRev <- Messages.prependReversed msgsRev (errorsOf failure)
                 i <- i + 1
-            if failed then failureOf msgsRev
+            if failed then Failure (List.rev msgsRev)
             else
                 let mutable result = []
                 for j in values.Length - 1 .. -1 .. 0 do result <- values.[j] :: result
-                Succeeded (result, msgsRev)
+                Succeeded (result, Messages.ofList (List.rev msgsRev))
 
     /// <summary>
     /// Converts a list of Returns into a Returns of a list, accumulating all errors if any element is a Failure.
@@ -1475,11 +1480,11 @@ module Returns =
     /// <returns>A Success of the list of mapped values (all warnings merged, in order) if every element succeeded; otherwise a Failure with the earlier warnings followed by the first failing element's errors.</returns>
     let traverseListFailFast (switchFunction: 'TSuccess1 -> Returns<'TSuccess2,'TMessage>) (inputs: 'TSuccess1 list) : Returns<'TSuccess2 list,'TMessage> =
         match inputs with
-        | [] -> Succeeded ([], Messages.empty)
+        | [] -> Succeeded ([], NoMessages)
         | _ ->
             // Same buffering strategy as traverseList: values into a pre-sized array, list built back-to-front.
             let values : 'TSuccess2 array = Array.zeroCreate (List.length inputs)
-            let mutable msgsRev : Messages<'TMessage> = Messages.empty
+            let mutable msgsRev : 'TMessage list = []
             let mutable failure = None
             let mutable remaining = inputs
             let mutable i = 0
@@ -1487,9 +1492,9 @@ module Returns =
                 match switchFunction remaining.Head with
                 | Succeeded (v, msgs) ->
                     values.[i] <- v
-                    msgsRev <- Messages.append msgsRev msgs
+                    msgsRev <- Messages.prependReversed msgsRev msgs
                 // Short-circuit: the rest of the list is never visited.
-                | Failed (first, rest) -> failure <- Some (failureAfter msgsRev first rest)
+                | Failed (first, rest) -> failure <- Some (failureAfter (Messages.ofList (List.rev msgsRev)) first rest)
                 remaining <- remaining.Tail
                 i <- i + 1
             match failure with
@@ -1497,7 +1502,7 @@ module Returns =
             | None ->
                 let mutable result = []
                 for j in values.Length - 1 .. -1 .. 0 do result <- values.[j] :: result
-                Succeeded (result, msgsRev)
+                Succeeded (result, Messages.ofList (List.rev msgsRev))
 
     /// <summary>
     /// Array counterpart of <see cref="traverseList"/>: maps each element through a switch function and collects the
@@ -1514,22 +1519,22 @@ module Returns =
     let traverseArray (switchFunction: 'TSuccess1 -> Returns<'TSuccess2,'TMessage>) (inputs: 'TSuccess1 array) : Returns<'TSuccess2 array,'TMessage> =
         let values : 'TSuccess2 array = Array.zeroCreate inputs.Length
         let mutable failed = false
-        let mutable msgsRev : Messages<'TMessage> = Messages.empty
+        let mutable msgsRev : 'TMessage list = []
         for i in 0 .. inputs.Length - 1 do
             match switchFunction inputs.[i] with
             | Succeeded (v, msgs) ->
                 if not failed then
                     values.[i] <- v
-                    msgsRev <- Messages.append msgsRev msgs
+                    msgsRev <- Messages.prependReversed msgsRev msgs
             // Keep going after a failure, so that every failing element contributes its errors.
             | Failed _ as failure ->
                 if not failed then
                     failed <- true
-                    msgsRev <- errorsOf failure
+                    msgsRev <- Messages.prependReversed [] (errorsOf failure)
                 else
-                    msgsRev <- Messages.append msgsRev (errorsOf failure)
-        if failed then failureOf msgsRev
-        else Succeeded (values, msgsRev)
+                    msgsRev <- Messages.prependReversed msgsRev (errorsOf failure)
+        if failed then Failure (List.rev msgsRev)
+        else Succeeded (values, Messages.ofList (List.rev msgsRev))
 
     /// <summary>
     /// Array counterpart of <see cref="traverseListFailFast"/>: maps each element through a switch function and
@@ -1544,19 +1549,19 @@ module Returns =
     /// <returns>A Success of the array of mapped values (all warnings merged, in order) if every element succeeded; otherwise a Failure with the earlier warnings followed by the first failing element's errors.</returns>
     let traverseArrayFailFast (switchFunction: 'TSuccess1 -> Returns<'TSuccess2,'TMessage>) (inputs: 'TSuccess1 array) : Returns<'TSuccess2 array,'TMessage> =
         let values : 'TSuccess2 array = Array.zeroCreate inputs.Length
-        let mutable msgsRev : Messages<'TMessage> = Messages.empty
+        let mutable msgsRev : 'TMessage list = []
         let mutable failure = None
         let mutable i = 0
         while failure.IsNone && i < inputs.Length do
             match switchFunction inputs.[i] with
             | Succeeded (v, msgs) ->
                 values.[i] <- v
-                msgsRev <- Messages.append msgsRev msgs
-            | Failed (first, rest) -> failure <- Some (failureAfter msgsRev first rest)
+                msgsRev <- Messages.prependReversed msgsRev msgs
+            | Failed (first, rest) -> failure <- Some (failureAfter (Messages.ofList (List.rev msgsRev)) first rest)
             i <- i + 1
         match failure with
         | Some f -> f
-        | None   -> Succeeded (values, msgsRev)
+        | None   -> Succeeded (values, Messages.ofList (List.rev msgsRev))
 
     // -------------------------------------------------------------------------------------- //
 
@@ -1577,14 +1582,14 @@ module Returns =
         // Every validator runs unconditionally against the same value (no short-circuiting), so all of
         // them get a chance to report a problem. Single pass: warnings and errors are accumulated separately,
         // in reverse (cheap prepend), without materializing the list of intermediate results.
-        let mutable warnings : Messages<'TMessage> = Messages.empty
-        let mutable errors : Messages<'TMessage> = Messages.empty
+        let mutable warnings : 'TMessage list = []
+        let mutable errors : 'TMessage list = []
         for validator in validators do
             match validator value with
-            | Succeeded (_, msgs) -> warnings <- Messages.append warnings msgs
-            | Failed _ as failure -> errors <- Messages.append errors (errorsOf failure)
-        if errors.IsEmpty then Succeeded (value, warnings)
-        else failureOf errors
+            | Succeeded (_, msgs) -> warnings <- Messages.prependReversed warnings msgs
+            | Failed _ as failure -> errors <- Messages.prependReversed errors (errorsOf failure)
+        if errors.IsEmpty then Succeeded (value, Messages.ofList (List.rev warnings))
+        else Failure (List.rev errors)
 
     // -------------------------------------------------------------------------------------- //
 
@@ -1725,7 +1730,7 @@ module Returns =
             // `a &&& b &&& c ...` chain that is one allocation saved per operator.
             fun value ->
                 match switchFunction1 value, switchFunction2 value with
-                | Succeeded _ as r1, Succeeded (_, m2) when m2.IsEmpty -> r1
+                | Succeeded _ as r1, Succeeded (_, NoMessages) -> r1
                 | Succeeded (s1, m1), Succeeded (_, m2) -> Succeeded (s1, Messages.append m1 m2)
                 | Failed _ as r1,    Succeeded _ -> r1
                 | Succeeded _,       Failed (first, rest) -> Failed (first, rest)
@@ -1889,18 +1894,18 @@ type ReturnsBuilder() =
         // Iterative (not recursive): a recursive formulation via Returns.bind would grow the call
         // stack by one frame per loop iteration and overflow on long-running `while` loops.
         // warningsRev accumulates warnings in reverse (cheap prepend) across iterations; reversed back at the end.
-        let mutable warnings : Messages<'TMessage> = Messages.empty
+        let mutable warnings : 'TMessage list = []
         // Once set, `failure` holds the terminal Failure result and the loop condition below stops iterating.
         let mutable failure : Returns<unit,'TMessage> option = None
         while failure.IsNone && guard () do
             match body () with
             // Iteration succeeded (with possibly some warnings): fold its warnings into the running total and keep looping.
-            | Succeeded ((), msgs) -> warnings <- Messages.append warnings msgs
+            | Succeeded ((), msgs) -> warnings <- Messages.prependReversed warnings msgs
             // Iteration failed: capture the failure (prefixed with every warning collected so far) and stop looping.
-            | Failed (first, rest) -> failure <- Some (failureAfter warnings first rest)
+            | Failed (first, rest) -> failure <- Some (failureAfter (Messages.ofList (List.rev warnings)) first rest)
         match failure with
         | Some f -> f
-        | None   -> Succeeded ((), warnings)
+        | None   -> Succeeded ((), Messages.ofList (List.rev warnings))
 
     /// <summary>Implements <c>for x in s do body</c> inside the CE by translating it into a <see cref="While"/> loop driven by the sequence's enumerator (itself disposed via <see cref="Using"/>).</summary>
     /// <param name="s">The sequence to iterate over.</param>

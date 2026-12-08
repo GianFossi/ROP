@@ -28,6 +28,36 @@ let messagesTests =
             let atOnce = Messages.ofList items
             oneByOne = atOnce && hash oneByOne = hash atOnce
 
+        testProperty "any mix of add, append and ofList reads, compares and counts like the list" <| fun (parts: (bool * int list) list) ->
+            // Builds the same content twice: as a list and as a tree of every node kind.
+            let expected = parts |> List.collect snd
+            let built =
+                parts
+                |> List.fold (fun acc (oneByOne, items) ->
+                    if oneByOne then items |> List.fold (fun a x -> Messages.add x a) acc
+                    else Messages.append acc (Messages.ofList items)) Messages.empty
+            let nested = Messages.append built built
+            Messages.toList built = expected
+            && built.Count = expected.Length
+            && built.IsEmpty = expected.IsEmpty
+            && built = Messages.ofList expected
+            && hash built = hash (Messages.ofList expected)
+            && Messages.toList nested = expected @ expected
+            && Messages.prependReversed [] built = List.rev expected
+            && Messages.toList (Messages.map string built) = List.map string expected
+
+        test "equal results built in different ways are equal Returns" {
+            let chained : Returns<int, string> =
+                Returns.warn "a" 1 |> Returns.bind (fun v -> Returns.warn "b" v) |> Returns.warnIf (fun _ -> true) "c"
+            Expect.equal chained (Success (1, [ "a"; "b"; "c" ])) "tree equals list"
+            Expect.equal (hash chained) (hash (Success (1, [ "a"; "b"; "c" ]) : Returns<int, string>)) "same hash"
+        }
+
+        test "null messages are kept" {
+            let r : Returns<int, string> = Returns.warn null 1 |> Returns.warnIf (fun _ -> true) null
+            Expect.equal r (Success (1, [ null; null ])) "nulls"
+        }
+
         test "empty, singleton and display" {
             Expect.isTrue Messages.empty<string>.IsEmpty "empty"
             Expect.equal (Messages.toList (Messages.singleton "a")) [ "a" ] "singleton"

@@ -279,11 +279,24 @@ let performanceTests =
                 Expect.equal (snd errs.Head) 1 "errors are not collapsed")
 
         // --- Scenario 2 -------------------------------------------------------------------------------------
+        // Success/Failure are active patterns: on a result the compiler cannot see into, a match builds a small
+        // temporary object. Matching the cases Succeeded/Failed allocates nothing. Both are pinned here.
+        perfTest "matching 100k opaque results with Success/Failure" 100_000
+            { MaxMilliseconds = 60.0; MaxBytesPerItem = bytes 70.0 70.0 }
+            (fun () -> Array.init 100_000 (fun i -> Returns.ok i : Returns<int, string>))
+            (Array.sumBy (fun r -> match r with Success (v, []) -> v % 2 | Success _ -> 0 | Failure _ -> 0))
+            (fun odd -> Expect.equal odd 50_000 "odd values")
+
+        perfTest "matching 100k opaque results with Succeeded/Failed" 100_000
+            { MaxMilliseconds = 60.0; MaxBytesPerItem = bytes 1.0 1.0 }
+            (fun () -> Array.init 100_000 (fun i -> Returns.ok i : Returns<int, string>))
+            (Array.sumBy (fun r -> match r with Succeeded (v, NoMessages) -> v % 2 | Succeeded _ -> 0 | Failed _ -> 0))
+            (fun odd -> Expect.equal odd 50_000 "odd values")
+
         perfTest "Validation DSL: 20k equipment records, 10% invalid" 20_000
-            // 3.0: concatenating errors in the Messages collection costs a few bytes more than list concatenation.
-            { MaxMilliseconds = 75.0; MaxBytesPerItem = bytes 200.0 200.0 }
+            { MaxMilliseconds = 75.0; MaxBytesPerItem = bytes 180.0 180.0 }
             (fun () -> equipment 20_000)
-            (Array.sumBy (fun e -> match validateEquipment e with Success _ -> 0 | Failure es -> es.Length))
+            (Array.sumBy (fun e -> match validateEquipment e with Succeeded _ -> 0 | Failed (_, rest) -> 1 + rest.Count))
             (fun errorCount -> Expect.equal errorCount 2_000 "exactly one error per invalid record")
 
         // --- Scenario 3 -------------------------------------------------------------------------------------
@@ -328,8 +341,7 @@ let performanceTests =
             (fun r -> Expect.equal (Testing.getWithWarnings r |> fst) (float 999_999 * 1_000_000.0 / 2.0) "sum of all channels")
 
         perfTest "foldSteps: 1M-node march, state threaded, a warning every other node" 1_000_000
-            // 3.0: the Messages rope costs a few bytes more per warning than a list (constant-time append everywhere).
-            { MaxMilliseconds = 900.0; MaxBytesPerItem = bytes 145.0 195.0 }
+            { MaxMilliseconds = 900.0; MaxBytesPerItem = bytes 135.0 195.0 }
             ignore
             (fun () ->
                 Returns.foldSteps
