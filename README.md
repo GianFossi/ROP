@@ -1310,6 +1310,8 @@ Breaking changes:
 
 Allocation: a pipeline without warnings costs the same as in 2.0, and `map2` and repeated `warnIf` allocate less. One thing costs more: matching `Success`/`Failure` on a result returned by a function the compiler does not inline builds temporary objects (about 56 B per match). In hot paths match the cases `Succeeded`/`Failed`, which allocate nothing. The traversals, `fold`, `foldSteps`, `validateAll` and the CE loops build their lists in order: compared with 2.0 they allocate up to 50% less with warnings or failures, and are up to 40% faster (measured on net8.0; without warnings the time is about the same).
 
+Fixed: `ReturnsTask.retry` with a zero `BaseDelay` raised `ArgumentException` from the 1026th attempt (also in 1.3.0 and 2.0.0).
+
 #### 2.0.0
 
 - New: `Result.traverseList`, `sequenceList`, `traverseListAll`, `require`; `Option.traverseList`, `sequenceList`, `ofString`.

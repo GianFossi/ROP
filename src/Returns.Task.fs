@@ -13,6 +13,7 @@
 // 08/12/2026: Standard file header and code comments.
 // 08/12/2026: Completed the XML documentation (summary, parameters and return value).
 // 09/12/2026: Loops build their lists in order with ListCollector: no reversed copy, faster when there are no messages.
+// 09/12/2026: retry with a zero base delay no longer fails from the 1026th attempt.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -184,7 +185,10 @@ module ReturnsTask =
     /// <param name="attempt">Number of the attempt just failed, from 1.</param>
     /// <returns>The pause.</returns>
     let private backoff (policy: RetryPolicy) (attempt: int) =
-        let full = min policy.MaxDelay.TotalMilliseconds (policy.BaseDelay.TotalMilliseconds * Math.Pow(2.0, float (attempt - 1)))
+        // A zero base delay is handled apart: from attempt 1025 the power is infinite, and zero times infinity is NaN.
+        let full =
+            if policy.BaseDelay = TimeSpan.Zero then 0.0
+            else min policy.MaxDelay.TotalMilliseconds (policy.BaseDelay.TotalMilliseconds * Math.Pow(2.0, float (attempt - 1)))
         let milliseconds = if policy.Jitter then full * (0.5 + Random.Shared.NextDouble() * 0.5) else full
         TimeSpan.FromMilliseconds milliseconds
 
