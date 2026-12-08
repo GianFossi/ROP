@@ -8,6 +8,7 @@
 //
 // 08/12/2026: Start.
 // 08/12/2026: A union: the empty collection is a constant the compiler can see through, and no wrapper is allocated.
+// 09/12/2026: Loops build their lists in order with ListCollector: no reversed copy, faster when there are no messages.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -16,6 +17,7 @@ namespace ROP
 open System
 open System.Collections
 open System.Collections.Generic
+open Microsoft.FSharp.Core.CompilerServices
 
 /// <summary>
 /// An immutable, ordered collection of messages. Adding and concatenating cost O(1); reading is O(n). Two collections
@@ -182,15 +184,17 @@ module Messages =
     /// <returns>The messages in order.</returns>
     let toList (messages: Messages<'M>) = messages.AsList
 
-    /// <summary>Puts the messages in front of a list that is in reverse order, as used to accumulate in a loop.</summary>
-    /// <param name="reversed">The messages gathered so far, newest first.</param>
+    /// <summary>Appends the messages to a list under construction, as used to accumulate in a loop.</summary>
+    /// <param name="collector">The list being built.</param>
     /// <param name="messages">The messages to add.</param>
-    /// <returns>The extended list, newest first.</returns>
-    let prependReversed (reversed: 'M list) (messages: Messages<'M>) : 'M list =
+    /// <returns>Nothing: the collector is changed.</returns>
+    let inline addTo (collector: byref<ListCollector<'M>>, messages: Messages<'M>) =
         match messages with
-        | NoMessages -> reversed
-        | Single message -> message :: reversed
-        | _ -> List.fold (fun acc message -> message :: acc) reversed messages.AsList
+        | NoMessages -> ()
+        | Single message -> collector.Add message
+        | _ ->
+            for message in messages.AsList do
+                collector.Add message
 
     /// <summary>Applies a function to every message, in order.</summary>
     /// <param name="mapping">The function.</param>

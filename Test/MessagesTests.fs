@@ -13,7 +13,16 @@
 module MessagesTests
 
 open Expecto
+open Microsoft.FSharp.Core.CompilerServices
 open ROP
+
+/// <summary>Reads a collection back through <c>Messages.addTo</c>, the way the loops of the library do.</summary>
+/// <param name="messages">The collection.</param>
+/// <returns>The messages in order.</returns>
+let private collected (messages: Messages<'M>) =
+    let mutable collector = ListCollector<'M>()
+    Messages.addTo (&collector, messages)
+    collector.Close()
 
 /// <summary>Test suite: Messages.</summary>
 let messagesTests =
@@ -43,7 +52,7 @@ let messagesTests =
             && built = Messages.ofList expected
             && hash built = hash (Messages.ofList expected)
             && Messages.toList nested = expected @ expected
-            && Messages.prependReversed [] built = List.rev expected
+            && collected built = expected
             && Messages.toList (Messages.map string built) = List.map string expected
 
         test "equal results built in different ways are equal Returns" {

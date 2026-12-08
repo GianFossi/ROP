@@ -1308,7 +1308,7 @@ Breaking changes:
 - Validators return `Returns<unit, ValidationItem>`; `ValidationState` (`Ok`/`Errors`) and the `toReturns...` functions are removed.
 - Renamed: `isSuccess`, `warnMany`, `failMany`, `appendMessage`, `appendMessages`.
 
-Allocation: a pipeline without warnings costs the same as in 2.0, and `map2` and repeated `warnIf` allocate less. One thing costs more: matching `Success`/`Failure` on a result returned by a function the compiler does not inline builds temporary objects (about 56 B per match). In hot paths match the cases `Succeeded`/`Failed`, which allocate nothing.
+Allocation: a pipeline without warnings costs the same as in 2.0, and `map2` and repeated `warnIf` allocate less. One thing costs more: matching `Success`/`Failure` on a result returned by a function the compiler does not inline builds temporary objects (about 56 B per match). In hot paths match the cases `Succeeded`/`Failed`, which allocate nothing. The traversals, `fold`, `foldSteps`, `validateAll` and the CE loops build their lists in order: compared with 2.0 they allocate up to 50% less with warnings or failures, and are up to 40% faster (measured on net8.0; without warnings the time is about the same).
 
 #### 2.0.0
 

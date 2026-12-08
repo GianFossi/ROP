@@ -12,12 +12,14 @@
 // 08/12/2026: withTimeout and retry.
 // 08/12/2026: Standard file header and code comments.
 // 08/12/2026: Completed the XML documentation (summary, parameters and return value).
+// 09/12/2026: Loops build their lists in order with ListCollector: no reversed copy, faster when there are no messages.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
 namespace ROP
 
 open System
+open Microsoft.FSharp.Core.CompilerServices
 open System.Runtime.ExceptionServices
 open System.Threading
 open System.Threading.Tasks
@@ -615,16 +617,16 @@ type ReturnsTaskBuilder() =
     /// <returns>The result of the loop.</returns>
     member _.While(guard: unit -> bool, body: unit -> Task<Returns<unit,'M>>) : Task<Returns<unit,'M>> =
         task {
-            let mutable warnings : 'M list = []
+            let mutable warnings = ListCollector<'M>()
             let mutable failure : Returns<unit,'M> option = None
             while failure.IsNone && guard () do
                 let! r = body ()
                 match r with
-                | Succeeded ((), msgs) -> warnings <- Messages.prependReversed warnings msgs
-                | Failed (first, rest) -> failure <- Some (failureAfter (Messages.ofList (List.rev warnings)) first rest)
+                | Succeeded ((), msgs) -> Messages.addTo (&warnings, msgs)
+                | Failed (first, rest) -> failure <- Some (failureAfter (Messages.ofList (warnings.Close())) first rest)
             match failure with
             | Some f -> return f
-            | None -> return Succeeded ((), Messages.ofList (List.rev warnings))
+            | None -> return Succeeded ((), Messages.ofList (warnings.Close()))
         }
 
     /// <summary>Implements <c>for x in s do body</c> as a <c>while</c> over the sequence's enumerator.</summary>
