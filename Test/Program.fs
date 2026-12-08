@@ -3102,6 +3102,111 @@ let resultExtensionDuplicatesTests =
         }
     ]
 
+type NestedBox =
+    {
+        inner: TestBox
+        items: TestBox list
+    }
+
+let validationReturnsBridgeTests =
+    let validateBox = createValidatorFor<TestBox>() {
+        validate (fun o -> o.width) [ isGreaterThan 0.0 ]
+        validate (fun o -> o.height) [ isGreaterThan 0.0 ]
+    }
+    let good = { width = 1.0; height = 1.0; label = "good" }
+    let bad  = { width = -1.0; height = -2.0; label = "bad" }
+    testList "Validation - bridge to Returns (toReturns / toReturnsWith)" [
+
+        test "Ok becomes a warning-free Success of unit" {
+            Expect.equal (Validation.toReturns Ok) (Success ((), [])) "Ok"
+        }
+
+        test "Errors becomes a Failure with the same items in the same order" {
+            match validateBox bad with
+            | Errors items as state -> Expect.equal (Validation.toReturns state) (Failure items) "same items"
+            | Ok -> failtest "expected Errors"
+        }
+
+        test "a hand-built Errors [] is a Success, never a failure without errors" {
+            Expect.equal (Validation.toReturns (Errors [])) (Success ((), [])) "toReturns"
+            Expect.equal (Validation.toReturnsWith 5 (Errors [])) (Success (5, [])) "toReturnsWith"
+        }
+
+        test "toReturnsWith keeps the validated value on success and fails otherwise" {
+            Expect.equal (good |> validateBox |> Validation.toReturnsWith good) (Success (good, [])) "valid record is returned"
+            match bad |> validateBox |> Validation.toReturnsWith bad with
+            | Failure items -> Expect.equal (items |> List.map (fun i -> i.property)) [ "width"; "height" ] "both failures, in declaration order"
+            | Success _ -> failtest "expected Failure"
+        }
+
+        test "composes with returns { } and bind: stops at the first invalid record" {
+            let v r = r |> validateBox |> Validation.toReturnsWith r
+            let both = returns { let! a = v good in let! b = v bad in return a, b }
+            Expect.isTrue (isFailure both) "second record is invalid"
+            let ok = returns { let! a = v good in return a.label }
+            Expect.equal ok (Success ("good", [])) "valid"
+        }
+
+        test "composes with and!: the errors of both records are accumulated" {
+            let v r = r |> validateBox |> Validation.toReturnsWith r
+            let r =
+                returns {
+                    let! _ = v bad
+                    and! _ = v bad
+                    return ()
+                }
+            Expect.equal (failureMessages r |> List.length) 4 "2 + 2 items"
+        }
+
+        test "composes with traverseList: validates a list and accumulates every failure" {
+            let r = Returns.traverseList (fun b -> b |> validateBox |> Validation.toReturnsWith b) [ good; bad; good; bad ]
+            Expect.equal (failureMessages r |> List.length) 4 "two invalid boxes, two items each"
+            Expect.equal (Returns.traverseList (fun b -> b |> validateBox |> Validation.toReturnsWith b) [ good; good ]) (Success ([ good; good ], [])) "all valid"
+        }
+    ]
+
+let validationNullGuardTests =
+    let validateBox = createValidatorFor<TestBox>() {
+        validate (fun o -> o.width) [ isGreaterThan 0.0 ]
+        validate (fun o -> o.label) [ isNotEmpty ]
+    }
+    let nullItem = { message = "Must not be null"; property = ""; errorCode = "isNotNull" }
+    testList "Validation - null records are reported, not thrown" [
+
+        test "a null record gives a single isNotNull error instead of a NullReferenceException" {
+            Expect.equal (validateBox (Unchecked.defaultof<TestBox>)) (Errors [ nullItem ]) "null root"
+        }
+
+        test "a null record through toReturns is a Failure with that error" {
+            Expect.equal (Unchecked.defaultof<TestBox> |> validateBox |> Validation.toReturns) (Failure [ nullItem ]) "failure"
+        }
+
+        test "a null child record is reported under the child's own property path" {
+            let validate = createValidatorFor<NestedBox>() {
+                validate (fun o -> o.inner) [ withValidator validateBox ]
+            }
+            let parent = { inner = Unchecked.defaultof<TestBox>; items = [] }
+            Expect.equal (validate parent) (Errors [ { nullItem with property = "inner" } ]) "path is 'inner', not 'inner.'"
+        }
+
+        test "a valid child still gets dotted paths for its own failures" {
+            let validate = createValidatorFor<NestedBox>() {
+                validate (fun o -> o.inner) [ withValidator validateBox ]
+            }
+            let parent = { inner = { width = -1.0; height = 1.0; label = "x" }; items = [] }
+            match validate parent with
+            | Errors [ i ] -> Expect.equal i.property "inner.width" "prefixed as before"
+            | other -> failtestf "unexpected %A" other
+        }
+
+        test "non-null records are unaffected: same results as before" {
+            Expect.equal (validateBox { width = 1.0; height = 1.0; label = "x" }) Ok "valid"
+            match validateBox { width = 0.0; height = 1.0; label = "" } with
+            | Errors items -> Expect.equal (items |> List.map (fun i -> i.errorCode)) [ "isGreaterThan"; "isNotEmpty" ] "both failures"
+            | Ok -> failtest "expected Errors"
+        }
+    ]
+
 let performanceEquivalenceTests =
     testList "Performance rewrites - equivalence with previous implementations" [
 
@@ -3276,6 +3381,8 @@ let main argv =
             returnsFoldStepsTests
             returnsSingleValueTests
             resultExtensionDuplicatesTests
+            validationReturnsBridgeTests
+            validationNullGuardTests
             returnsWarnIfLazyTests
             returnsPlainResultTests
             returnsAggregationTests

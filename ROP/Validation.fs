@@ -208,6 +208,9 @@ module Validation =
             let execValidation (record:'targetType) : ValidationState =
                 // Box once (a no-op for reference types) rather than once per predicate and per validator.
                 let boxed = record :> obj
+                // A null record is reported as a validation error instead of letting the property getters throw
+                // NullReferenceException. The path is empty here; a parent validator prefixes it (see runChildValidator).
+                if isNull boxed then Errors [ { message = "Must not be null"; property = ""; errorCode = "isNotNull" } ] else
                 // Single pass without intermediate lists: property blocks whose predicate says they don't apply
                 // (e.g. validateWhen) are skipped; the item lists of failing validators are collected in reverse
                 // and concatenated once at the end, so a valid record allocates nothing here.
@@ -622,8 +625,10 @@ module Validation =
     /// <param name="validatorFunc">The child validator to run.</param>
     let private runChildValidator value propertyPath (validatorFunc:('validatorTargetType->ValidationState)) =
         // Rewrites a single child-level ValidationItem's property to be prefixed with the parent property path.
+        // An empty child path means the error is about the child itself (e.g. a null child record): the path is then just the parent's.
         let buildPrefixedPropertyName error =
-            { error with property = sprintf "%s.%s" propertyPath error.property }
+            if String.IsNullOrEmpty error.property then { error with property = propertyPath }
+            else { error with property = sprintf "%s.%s" propertyPath error.property }
         match (validatorFunc value) with
         | Ok -> Ok
         | Errors e -> Errors(e |> Seq.map buildPrefixedPropertyName |> Seq.toList)
@@ -663,3 +668,36 @@ module Validation =
     /// <returns>A fresh <c>ValidatorBuilder&lt;'targetType&gt;</c> ready to accept <c>validate</c>/... declarations.</returns>
     let createValidatorFor<'targetType>() =
         ValidatorBuilder<'targetType>()
+
+    // ----------------------------------------------------------------------------------------------- //
+    // Bridge to Returns
+    // ----------------------------------------------------------------------------------------------- //
+
+    /// <summary>
+    /// Converts the outcome of a validator into a <c>Returns</c>, so validation composes with the rest of the library
+    /// (<c>returns { }</c>, <c>&gt;&gt;=</c>, <c>&amp;&amp;&amp;</c>, <c>traverseList</c>, <c>ReturnsTask</c>, ...).
+    /// </summary>
+    /// <remarks>
+    /// <c>Ok</c> becomes a warning-free Success of unit; <c>Errors items</c> becomes a Failure carrying the SAME items in the
+    /// SAME order. A hand-built <c>Errors []</c> is treated as <c>Ok</c> (the builder's own validators never produce it), so the
+    /// result can never be a "failure without errors".
+    /// </remarks>
+    /// <param name="state">The result of running a validator.</param>
+    /// <returns>A Success of unit, or a Failure with every <c>ValidationItem</c>.</returns>
+    let toReturns (state: ValidationState) : Returns<unit, ValidationItem> =
+        match state with
+        | Ok -> Returns.ok ()
+        | Errors [] -> Returns.ok ()
+        | Errors items -> Failure items
+
+    /// <summary>
+    /// Like <see cref="toReturns"/>, but a passing validation yields the given value, which is the usual way to validate a
+    /// record and keep going with it: <c>record |&gt; validator |&gt; Validation.toReturnsWith record</c>.
+    /// </summary>
+    /// <param name="value">The value to return when validation passed (typically the validated record).</param>
+    /// <param name="state">The result of running a validator.</param>
+    /// <returns>A Success of <paramref name="value"/>, or a Failure with every <c>ValidationItem</c>.</returns>
+    let toReturnsWith (value: 'value) (state: ValidationState) : Returns<'value, ValidationItem> =
+        match state with
+        | Errors (_ :: _ as items) -> Failure items
+        | _ -> Returns.ok value

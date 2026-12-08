@@ -318,7 +318,19 @@ Example capabilities include:
 - Primitive validators like `isGreaterThan`, `isNotEmpty`, `isNotEmptyOrWhitespace`, `hasLengthOf`, `eachItemWith`
 - Composition helpers `withFunction`, `withValidator`, `withValidatorWhen` for nesting child-record validators
 
-Each validator has the shape `string -> 'Property -> ValidationState`: the DSL supplies the property name. A built validator is a plain function, `'Record -> ValidationState`, where `ValidationState` is `Ok | Errors of ValidationItem list` and each item carries `message`, `property` and `errorCode`. A worked example is in [§6, example 6](#6-recordproperty-validation-dsl-validationfs). The DSL collects every failing property. See pitfall 9 (`Ok` hides `Result.Ok`) and pitfall 12 (`null` records) in [Pitfalls](#7-pitfalls).
+Each validator has the shape `string -> 'Property -> ValidationState`: the DSL supplies the property name. A built validator is a plain function, `'Record -> ValidationState`, where `ValidationState` is `Ok | Errors of ValidationItem list` and each item carries `message`, `property` and `errorCode`. A worked example is in [§6, example 6](#6-recordproperty-validation-dsl-validationfs). The DSL collects every failing property. See pitfall 9 (`Ok` hides `Result.Ok`) in [Pitfalls](#7-pitfalls).
+
+**Bridge to `Returns` (1.3.0).** `Validation.toReturns : ValidationState -> Returns<unit, ValidationItem>` turns a validation result into a `Returns`, so it composes with `returns { }`, `>>=`, `&&&`/`and!`, `traverseList`, `ReturnsParallel` and `ReturnsTask`. `Ok` becomes a Success; `Errors items` becomes a Failure with the same items in the same order (a hand-built `Errors []` is a Success, so you never get a failure without errors). `Validation.toReturnsWith value` does the same but returns `value` on success, which is the usual way to validate a record and keep going with it:
+
+```fsharp
+let validated (box: TestBox) : Returns<TestBox, ValidationItem> =
+    box |> validateBox |> Validation.toReturnsWith box
+
+// every failing record reports all of its items; the whole list is checked:
+let all = Returns.traverseList validated boxes
+```
+
+**`null` records (1.3.0).** A `null` record is reported as an error and no longer throws `NullReferenceException`: validating a `null` root gives `Errors [ { message = "Must not be null"; property = ""; errorCode = "isNotNull" } ]`, and a `null` child record under `withValidator` is reported under the child's own path (`"Address"`, not `"Address."`).
 
 ### 5.12 Extensions for `Result`, `Choice` and `option`
 
@@ -781,7 +793,7 @@ Each pitfall below was found in real use or while testing this library.
 | 9 | `open ROP.Validation` in a file that uses `Result` | `ValidationState.Ok` hides `Result.Ok`, which gives type errors such as "expected Result… but was ValidationState" | open `ROP.Validation` last and write `Result.Ok`/`Result.Error`, or keep validation in its own module |
 | 10 | `open ROP.Returns.Operators` in numeric code | `&&&` hides the bitwise AND on integers | use `%` or `Microsoft.FSharp.Core.Operators.(&&&)`, or open the operators only where needed |
 | 11 | Interpolated numbers in messages: `$"{x}"` | follows the current culture, so an Italian machine prints `115,2`, and floats print every digit (`115,20000000000002`) | `sprintf "%.1f" x`, which is invariant and formatted |
-| 12 | Validating a `null` record with the DSL | `NullReferenceException` | check for `null` before calling the validator |
+| 12 | Validating a `null` record with the DSL *(before 1.3.0)* | `NullReferenceException` | upgrade to 1.3.0: a `null` record is now reported as an `isNotNull` error |
 | 13 | Constructing `Failure []` by hand | a "failure without errors" is reported as `Fail []` | always fail with at least one message (`Returns.fail`/`failmany`) |
 | 14 | `Returns` in a per-node / per-iteration hot kernel | 32 B or more per step | struct state + flags enum in the kernel, `Returns` at the edge (§8) |
 | 15 | `for` loops in `returns { }` before 1.2.0 | did not compile | upgrade to 1.2.0 or later |
@@ -1135,8 +1147,6 @@ This file is packed into the NuGet package (`PackageReadmeFile` in `ROP/ROP.fspr
 ### Next minor releases (1.x, additive only)
 
 - [ ] **Async validation DSL:** validators that return `Task`, run per property concurrently (the `Task` support itself is done: [§5.13](#513-multitasking-parallel-and-asynchronous-130)).
-- [ ] **Bridge between the validation DSL and `Returns`:** `Validation.toReturns : ValidationState -> Returns<unit, ValidationItem>`, so DSL results compose with the rest of the library.
-- [ ] **Null guard in the validation DSL:** report a `null` record as an error instead of throwing ([pitfall 12](#7-pitfalls)).
 - [ ] **API documentation site:** generated from the XML docs with `fsdocs`, published on GitHub Pages.
 - [ ] **SourceLink and a symbols package (`.snupkg`):** step into the library while debugging.
 - [ ] **Property-based tests (FsCheck):** check the monad and applicative laws, and the ordering rules in [§3](#where-warnings-and-errors-go).
@@ -1179,7 +1189,9 @@ This release only adds; code written against 1.2.x compiles unchanged.
   - `ReturnsTask`: `bind`, `map`, `map2`, sequential traversals, and bounded-parallel traversals with a `CancellationToken`.
   - The `returnsTask { }` computation expression: `let!` over `Returns`, `Task<Returns>` and `Task`; `and!` runs concurrently; loops, `try/with`, `try/finally`, `use`.
   - Every parallel or asynchronous function returns **exactly what its sequential namesake returns**: messages in input order, the first failure and the first exception **by index**, never by completion time.
-- 54 more tests (427 in total), run on `net8.0` and `net10.0`. The concurrency tests compare every function with its sequential version on every shape of `Returns`, with several degrees of parallelism, and repeat randomized stress runs (they were also run on a single core).
+- `Validation.toReturns` and `Validation.toReturnsWith` bridge the validation DSL to `Returns` ([§5.11](#511-validation-dsl-ropvalidation)).
+- A `null` record in the validation DSL is now reported as an `isNotNull` error instead of throwing `NullReferenceException`; a `null` child record is reported under the child's own property path.
+- 66 more tests (439 in total), run on `net8.0` and `net10.0`. The concurrency tests compare every function with its sequential version on every shape of `Returns`, with several degrees of parallelism, and repeat randomized stress runs (they were also run on a single core).
 - The NuGet package now declares the FSharp.Core floor per target framework: `net8.0` requires FSharp.Core **8.0.100** (it used to inherit the SDK's 10.0.115, forcing it on .NET 8 projects), `net10.0` requires 10.0.100. The `net8.0` tests run against FSharp.Core 8.0.100.
 
 ### 1.2.0
