@@ -3293,6 +3293,9 @@ let main argv =
             Ported.resultExtComposeTests
             Ported.integrationComplexTests
             PerformanceTests.performanceTests
+            ConcurrencyTests.returnsParallelTests
+            ConcurrencyTests.returnsTaskBuilderTests
+            ConcurrencyTests.returnsTaskTraverseTests
             resultExtensionTests
             choiceExtensionTests
             optionExtensionTests

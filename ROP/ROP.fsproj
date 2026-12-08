@@ -35,6 +35,8 @@
     <Compile Include="Choice.Extension.fs" />
     <Compile Include="Result.Extension.fs" />
     <Compile Include="Returns.fs" />
+    <Compile Include="Returns.Parallel.fs" />
+    <Compile Include="Returns.Task.fs" />
     <Compile Include="Testing.fs" />
     <None Include="ROP.ico">
       <Pack>True</Pack>

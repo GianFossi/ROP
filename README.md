@@ -333,6 +333,52 @@ Each validator has the shape `string -> 'Property -> ValidationState`: the DSL s
 
 These modules are independent utility layers and can be used outside the `Returns` workflow.
 
+### 5.13 Multitasking: parallel and asynchronous (1.3.0)
+
+**Is it safe?** Yes, by construction. `Returns` is immutable (an F# union over immutable lists), so a value can be shared between threads without locks; the library has no module-level mutable state or cache, `ReturnsBuilder` has no fields, and every `mutable` or `ResizeArray` inside a function is local to that call. The only thing that can be unsafe is **the function you pass in**: it must not mutate shared state, because it may run on several threads at once.
+
+The guiding rule: **the parallel and asynchronous functions return exactly what their sequential namesakes return.** Value, warnings and errors are combined **in input order**, never in completion order, so the result does not change from one run to the next. The test suite checks this over every combination of `Returns` shapes, several degrees of parallelism, and repeated stress runs with randomized timing, on one core and on four.
+
+| Function | Signature (short) | Notes |
+| --- | --- | --- |
+| `ReturnsParallel.traverseArray` / `traverseList` | `ParallelOptions -> ('a -> Returns<'b,'M>) -> 'a[] -> Returns<'b[],'M>` | CPU-bound, on `Parallel.For`; accumulates every failure, like `Returns.traverseArray` |
+| `ReturnsParallel.traverseArrayFailFast` / `traverseListFailFast` | same | stops at the first failure **by index**; items above it that have not started are skipped; every item below it is guaranteed to run |
+| `ReturnsTask.bind` / `map` / `map2` | over `Task<Returns<'T,'M>>` | same semantics (and warning order) as `Returns.bind`/`map`/`map2`; `map2` runs both branches concurrently |
+| `ReturnsTask.ofReturns` / `ofTask` | | wrap a `Returns` or a `Task<'T>` |
+| `ReturnsTask.traverseArray` / `traverseList` (+ `FailFast`) | `('a -> Task<Returns<'b,'M>>) -> 'a[] -> Task<Returns<'b[],'M>>` | sequential, one item after the other |
+| `ReturnsTask.traverseArrayParallel` / `traverseListParallel` (+ `ParallelFailFast`) | `int -> CancellationToken -> ('a -> Task<Returns<'b,'M>>) -> 'a[] -> Task<…>` | at most `maxDegreeOfParallelism` items at once; cancellable; fail-fast by index |
+| `returnsTask { … }` | computation expression | `let!` over `Returns`, `Task<Returns>` and plain `Task` (`do! Task.Delay …`); **`and!` runs the branches concurrently** and accumulates every error; `for`, `while`, `try/with`, `try/finally`, `use` |
+
+```fsharp
+open System.Threading
+open ROP
+
+// CPU-bound: validate 100,000 records on 8 cores; same result as Returns.traverseList.
+let validated = ReturnsParallel.traverseList (System.Threading.Tasks.ParallelOptions(MaxDegreeOfParallelism = 8)) validate records
+
+// I/O-bound: query a service for every id, 10 at a time, cancellable.
+let prices : System.Threading.Tasks.Task<Returns<Price list, Error>> =
+    ReturnsTask.traverseListParallel 10 ct (fun id -> fetchPrice id) ids
+
+// Two independent lookups at the same time; both errors are reported if both fail.
+let customerAndOrder id =
+    returnsTask {
+        let! customer = loadCustomer id    // Task<Returns<Customer,Error>>
+        and! order    = loadOrder id       // Task<Returns<Order,Error>>
+        return customer, order
+    }
+```
+
+**Rules and guarantees**
+
+- **Exceptions are not failures.** An exception thrown by your function faults the `Task` (or is rethrown, for `ReturnsParallel`), **unwrapped** (never an `AggregateException`) and always **the one of the lowest input index**, which is what the sequential traversal would have thrown. Use `try … with` inside `returnsTask { }`, or `Returns.tryCatch`, to turn an exception into a `Failure`.
+- **Nothing is left running.** The traversals wait for every item they started before returning or throwing.
+- **Cancellation.** A cancelled token stops new items from starting and raises `OperationCanceledException` once the running ones have finished.
+- **Fail-fast is deterministic.** It stops at the first failure *by index*, not the first one to finish, so a slow failure at index 2 still wins over a fast one at index 6.
+- **Order of side effects is not guaranteed.** Logging or counting inside your function happens in an unspecified order. `tee`/`log` on a parallel traversal are not ordered either.
+- **Lazy sequences** are enumerated once, up front; they are never touched by two threads.
+- Needs only FSharp.Core 8 (`task { }`), so no new dependency.
+
 ## 6. Examples
 
 Every snippet below has been compiled and run against the library, and the results in the comments are the ones it produced. Each example opens the namespaces it needs. Example 11 reuses `checkedDrop` from example 8.
@@ -741,6 +787,8 @@ Each pitfall below was found in real use or while testing this library.
 | 15 | `for` loops in `returns { }` before 1.2.0 | did not compile | upgrade to 1.2.0 or later |
 | 16 | `Result.fold f state r` after `open ROP` | resolves to `ROP.Result.fold` (a fold over a *sequence* of `Result`), not to FSharp.Core's single-value `Result.fold`: type errors | `Microsoft.FSharp.Core.Result.fold`; for `Returns`, `Returns.foldValue` (see the warning in §5.12) |
 | 17 | `ROP.Result.defaultValue`, `defaultWith`, `isOk`, `isError`, `toOption`, `mapError` | duplicates of FSharp.Core 8; deprecated, removal planned in 2.0 | use the `Result` functions of FSharp.Core |
+| 18 | A parallel/async traversal with a function that mutates shared state (a counter, a `Dictionary`, a `ResizeArray`) | data race: lost updates, corrupted collections. `Returns` itself is safe; your function is not | keep the function pure, or use `Interlocked`/`ConcurrentDictionary`; build the result from the returned `Returns`, not from side effects (§5.13) |
+| 19 | Expecting side effects of a parallel traversal in input order | logs and counters run in an unspecified order (only the **result** is in input order) | collect what you need in the returned values or warnings |
 
 ## 8. Performance and zero-allocation paths
 
@@ -860,6 +908,8 @@ ROP/
 ├── ROP/
 │   ├── ROP.fsproj
 │   ├── Returns.fs             # core type + operators + `returns { }` CE builder
+│   ├── Returns.Parallel.fs    # `ReturnsParallel`: CPU-bound parallel traversals
+│   ├── Returns.Task.fs        # `ReturnsTask` + `returnsTask { }`: async and bounded-parallel
 │   ├── Testing.fs             # framework-agnostic test assertions (`ROP.Testing`)
 │   ├── Validation.fs          # record/property validator DSL
 │   ├── Result.Extension.fs    # standalone Result<'T,'Error> helpers
@@ -1084,7 +1134,7 @@ This file is packed into the NuGet package (`PackageReadmeFile` in `ROP/ROP.fspr
 
 ### Next minor releases (1.x, additive only)
 
-- [ ] **Async support:** a `returnsTask { }` builder for `Task<Returns<…>>` (with `let!` over `Task<Returns>`, `Task` and `Returns`), plus `Returns.bindTask`/`mapTask`. Nothing exists today.
+- [ ] **Async validation DSL:** validators that return `Task`, run per property concurrently (the `Task` support itself is done: [§5.13](#513-multitasking-parallel-and-asynchronous-130)).
 - [ ] **Bridge between the validation DSL and `Returns`:** `Validation.toReturns : ValidationState -> Returns<unit, ValidationItem>`, so DSL results compose with the rest of the library.
 - [ ] **Null guard in the validation DSL:** report a `null` record as an error instead of throwing ([pitfall 12](#7-pitfalls)).
 - [ ] **API documentation site:** generated from the XML docs with `fsdocs`, published on GitHub Pages.
@@ -1124,7 +1174,12 @@ This release only adds; code written against 1.2.x compiles unchanged.
 - `Returns.toValueOption` and `Returns.ofValueOption` are the `voption` versions of `toOption` and `ofOption`.
 - **Deprecation notice:** `Result.isOk`, `isError`, `defaultValue`, `defaultWith`, `toOption` and `mapError` of `Result.Extension` duplicate FSharp.Core 8. They are unchanged and verified identical; prefer FSharp.Core's. They will be removed in 2.0 ([§5.12](#512-extensions-for-result-choice-and-option)).
 - Documented a pitfall: `ROP.Result.fold` hides FSharp.Core's `Result.fold` after `open ROP` (pitfall 16).
-- 17 more tests (390 in total), run on `net8.0` and `net10.0`.
+- **Multitasking, safe by construction ([§5.13](#513-multitasking-parallel-and-asynchronous-130)):**
+  - `ReturnsParallel.traverseArray`/`traverseList` (and `FailFast`): CPU-bound parallel traversals on `Parallel.For`.
+  - `ReturnsTask`: `bind`, `map`, `map2`, sequential traversals, and bounded-parallel traversals with a `CancellationToken`.
+  - The `returnsTask { }` computation expression: `let!` over `Returns`, `Task<Returns>` and `Task`; `and!` runs concurrently; loops, `try/with`, `try/finally`, `use`.
+  - Every parallel or asynchronous function returns **exactly what its sequential namesake returns**: messages in input order, the first failure and the first exception **by index**, never by completion time.
+- 54 more tests (427 in total), run on `net8.0` and `net10.0`. The concurrency tests compare every function with its sequential version on every shape of `Returns`, with several degrees of parallelism, and repeat randomized stress runs (they were also run on a single core).
 - The NuGet package now declares the FSharp.Core floor per target framework: `net8.0` requires FSharp.Core **8.0.100** (it used to inherit the SDK's 10.0.115, forcing it on .NET 8 projects), `net10.0` requires 10.0.100. The `net8.0` tests run against FSharp.Core 8.0.100.
 
 ### 1.2.0
