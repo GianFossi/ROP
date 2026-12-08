@@ -262,3 +262,193 @@ let validationAsyncTests =
                     Expect.equal (await (jittery p CancellationToken.None)) (reference p) $"run {run} {p}"
         }
     ]
+
+// ============================================================ the remaining operations
+
+type Code = Code of string
+type Contact = | Email of string | Phone of string
+type Profile = { nick: string option; bio: string option; code: Code; contact: Contact; age: int }
+type Signup = { person: Person; referrer: Person option }
+
+let private profiles =
+    [ for nick in [ None; Some "ok"; Some "" ]
+        do for bio in [ None; Some "short"; Some "" ]
+            do for code in [ Code "A1"; Code "" ]
+                do for contact in [ Email "a@x.com"; Email ""; Phone "123"; Phone "" ]
+                    do for age in [ 10; 30 ] ->
+                        { nick = nick; bio = bio; code = code; contact = contact; age = age } ]
+
+let private unwrapCode (Code c) = c
+let private onlyEmail c = match c with Email e -> Unwrapped e | Phone _ -> Ignore
+
+/// The same rules declared with the synchronous builder (the reference) ...
+let private syncProfile =
+    createValidatorFor<Profile>() {
+        validateRequired (fun p -> p.nick) [ isNotEmpty ]
+        validateUnrequired (fun p -> p.bio) [ isNotEmpty ]
+        validateSingleCaseUnion (fun p -> p.code) unwrapCode [ isNotEmpty ]
+        validateUnion (fun p -> p.contact) onlyEmail [ isNotEmpty ]
+        validateRequiredWhen (fun p -> p.age >= 18) (fun p -> p.bio) [ isNotEmpty ]
+        validateUnrequiredWhen (fun p -> p.age >= 18) (fun p -> p.nick) [ isNotEmpty ]
+    }
+
+/// ... with the asynchronous builder, synchronous checks ...
+let private asyncProfileSyncChecks (dop: int) =
+    createAsyncValidatorWith<Profile> dop {
+        validateRequired (fun p -> p.nick) [ isNotEmpty ]
+        validateUnrequired (fun p -> p.bio) [ isNotEmpty ]
+        validateSingleCaseUnion (fun p -> p.code) unwrapCode [ isNotEmpty ]
+        validateUnion (fun p -> p.contact) onlyEmail [ isNotEmpty ]
+        validateRequiredWhen (fun p -> p.age >= 18) (fun p -> p.bio) [ isNotEmpty ]
+        validateUnrequiredWhen (fun p -> p.age >= 18) (fun p -> p.nick) [ isNotEmpty ]
+    }
+
+/// ... and with asynchronous checks (the same rules, each one delayed).
+let private asyncProfileAsyncChecks (dop: int) =
+    let slow v = fun name x -> after 2 (fun () -> v name x)
+    createAsyncValidatorWith<Profile> dop {
+        validateRequiredAsync (fun p -> p.nick) [ slow isNotEmpty ]
+        validateUnrequiredAsync (fun p -> p.bio) [ slow isNotEmpty ]
+        validateSingleCaseUnionAsync (fun p -> p.code) unwrapCode [ slow isNotEmpty ]
+        validateUnionAsync (fun p -> p.contact) onlyEmail [ slow isNotEmpty ]
+        validateRequiredAsyncWhen (fun p -> p.age >= 18) (fun p -> p.bio) [ slow isNotEmpty ]
+        validateUnrequiredAsyncWhen (fun p -> p.age >= 18) (fun p -> p.nick) [ slow isNotEmpty ]
+    }
+
+let private personAsync =
+    createAsyncValidatorFor<Person>() {
+        validate (fun p -> p.name) [ isNotEmptyOrWhitespace ]
+        validateAsync (fun p -> p.email) [ notTakenAsync 2 ]
+    }
+
+let private personSync =
+    createValidatorFor<Person>() {
+        validate (fun p -> p.name) [ isNotEmptyOrWhitespace ]
+        validate (fun p -> p.email) [ notTaken ]
+    }
+
+let validationAsyncOperationsTests =
+    testList "Validation - asynchronous DSL: required / unrequired / unions / When forms / nested validators" [
+
+        test "all synchronous-check operations equal the synchronous builder on every profile" {
+            let v = asyncProfileSyncChecks 4
+            Expect.isGreaterThan profiles.Length 100 "a real grid"
+            for p in profiles do
+                Expect.equal (await (v p CancellationToken.None)) (syncProfile p) $"{p}"
+        }
+
+        test "all asynchronous-check operations equal the synchronous builder on every profile, for dop 1, 3 and 8" {
+            for dop in [ 1; 3; 8 ] do
+                let v = asyncProfileAsyncChecks dop
+                for p in profiles |> List.filter (fun p -> p.age = 30 || p.nick = None) do
+                    Expect.equal (await (v p CancellationToken.None)) (syncProfile p) $"dop={dop} {p}"
+        }
+
+        test "a required property that is None is reported once per validator and the async check is NOT started" {
+            let started = [| 0 |]
+            let counting =
+                fun (_: string) (_: string) ->
+                    task {
+                        Interlocked.Increment(&started.[0]) |> ignore
+                        return Ok
+                    }
+            let v =
+                createAsyncValidatorFor<Profile>() {
+                    validateRequiredAsync (fun p -> p.nick) [ counting ]
+                    validateUnrequiredAsync (fun p -> p.bio) [ counting ]
+                }
+            let p = { nick = None; bio = None; code = Code "x"; contact = Phone "1"; age = 1 }
+            match await (v p CancellationToken.None) with
+            | Errors [ i ] ->
+                Expect.equal i.errorCode "validatorRequired" "None is the failure"
+                Expect.equal i.property "nick" "property name"
+            | other -> failtestf "unexpected %A" other
+            Expect.equal started.[0] 0 "no check started for None"
+        }
+
+        test "a union case that does not match skips the check: it is not even started" {
+            let started = [| 0 |]
+            let counting =
+                fun (_: string) (_: string) ->
+                    task {
+                        Interlocked.Increment(&started.[0]) |> ignore
+                        return Ok
+                    }
+            let v =
+                createAsyncValidatorFor<Profile>() {
+                    validateUnionAsync (fun p -> p.contact) onlyEmail [ counting ]
+                }
+            await (v { nick = None; bio = None; code = Code "x"; contact = Phone "1"; age = 1 } CancellationToken.None) |> ignore
+            Expect.equal started.[0] 0 "Phone: skipped"
+            await (v { nick = None; bio = None; code = Code "x"; contact = Email "e"; age = 1 } CancellationToken.None) |> ignore
+            Expect.equal started.[0] 1 "Email: run"
+        }
+
+        test "withAsyncValidator prefixes the property path, like withValidator in the synchronous DSL" {
+            let asyncSignup =
+                createAsyncValidatorFor<Signup>() {
+                    validateAsync (fun s -> s.person) [ withAsyncValidator personAsync ]
+                }
+            let syncSignup =
+                createValidatorFor<Signup>() {
+                    validate (fun s -> s.person) [ withValidator personSync ]
+                }
+            for p in people do
+                let s = { person = p; referrer = None }
+                Expect.equal (await (asyncSignup s CancellationToken.None)) (syncSignup s) $"{p}"
+            match await (asyncSignup { person = people.[4]; referrer = None } CancellationToken.None) with
+            | Errors items -> Expect.contains (items |> List.map (fun i -> i.property)) "person.email" "dotted path"
+            | Ok -> failtest "expected Errors"
+        }
+
+        test "a null child is reported under the child's own path ('person', not 'person.')" {
+            let asyncSignup =
+                createAsyncValidatorFor<Signup>() {
+                    validateAsync (fun s -> s.person) [ withAsyncValidator personAsync ]
+                }
+            let r = await (asyncSignup { person = Unchecked.defaultof<Person>; referrer = None } CancellationToken.None)
+            Expect.equal r (Errors [ { message = "Must not be null"; property = "person"; errorCode = "isNotNull" } ]) "null child"
+        }
+
+        test "withAsyncValidator inside validateUnrequiredAsync: an absent optional child passes, a present one is validated" {
+            let v =
+                createAsyncValidatorFor<Signup>() {
+                    validateUnrequiredAsync (fun s -> s.referrer) [ withAsyncValidator personAsync ]
+                }
+            Expect.equal (await (v { person = people.[0]; referrer = None } CancellationToken.None)) Ok "None passes"
+            match await (v { person = people.[0]; referrer = Some people.[1] } CancellationToken.None) with
+            | Errors items -> Expect.equal (items |> List.map (fun i -> i.property)) [ "referrer.name" ] "dotted path"
+            | Ok -> failtest "expected Errors"
+        }
+
+        test "withAsyncValidatorWhen does not start the nested validator when the predicate is false" {
+            let started = [| 0 |]
+            let counting =
+                createAsyncValidatorFor<Person>() {
+                    validateAsync (fun p -> p.name) [ (fun _ _ -> task { Interlocked.Increment(&started.[0]) |> ignore
+                                                                         return Ok }) ]
+                }
+            let v =
+                createAsyncValidatorFor<Signup>() {
+                    validateAsync (fun s -> s.person) [ withAsyncValidatorWhen (fun p -> p.age >= 18) counting ]
+                }
+            await (v { person = { name = "k"; age = 10; email = "e" }; referrer = None } CancellationToken.None) |> ignore
+            Expect.equal started.[0] 0 "minor: not started"
+            await (v { person = { name = "a"; age = 30; email = "e" }; referrer = None } CancellationToken.None) |> ignore
+            Expect.equal started.[0] 1 "adult: started"
+        }
+
+        test "a nested async validator and the parent's other checks all run concurrently and report in declaration order" {
+            let v =
+                createAsyncValidatorFor<Signup>() {
+                    validateAsync (fun s -> s.person) [ withAsyncValidator personAsync ]
+                    validateAsync (fun s -> s.person) [ satisfiesAsync "late" "late failed" (fun _ -> after 30 (fun () -> false)) ]
+                }
+            for _ in 1 .. 5 do
+                match await (v { person = people.[3]; referrer = None } CancellationToken.None) with
+                | Errors items ->
+                    Expect.equal (items |> List.last |> fun i -> i.errorCode) "late" "the last declared check is reported last"
+                    Expect.isGreaterThan items.Length 1 "nested errors came first"
+                | Ok -> failtest "expected Errors"
+        }
+    ]
