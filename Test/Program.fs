@@ -3403,6 +3403,7 @@ let main argv =
             ConcurrencyTests.returnsParallelTests
             ConcurrencyTests.returnsTaskBuilderTests
             ConcurrencyTests.returnsTaskTraverseTests
+            ValidationAsyncTests.validationAsyncTests
             resultExtensionTests
             choiceExtensionTests
             optionExtensionTests

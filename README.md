@@ -330,6 +330,30 @@ let validated (box: TestBox) : Returns<TestBox, ValidationItem> =
 let all = Returns.traverseList validated boxes
 ```
 
+**Asynchronous validation (1.3.0).** `createAsyncValidatorFor<'T>()` is the counterpart of `createValidatorFor` for checks that need I/O (a database lookup, a web service). The declared checks run **concurrently** (8 at a time by default; `createAsyncValidatorWith<'T> n` sets the limit, and `1` runs them one after the other), and the result is a plain function `'T -> CancellationToken -> Task<ValidationState>`.
+
+| Operation | Checks |
+| --- | --- |
+| `validate`, `validateWhen` | the usual synchronous validators (`isNotEmpty`, `isGreaterThan`, ...) |
+| `validateAsync`, `validateAsyncWhen` | asynchronous validators, `string -> 'a -> Task<ValidationState>`; with the `When` form the check is **not even started** if the predicate is false |
+| `validateRecord`, `validateRecordAsync` | a check on the whole record: reuse a validator built with `createValidatorFor`, or a cross-field or uniqueness rule |
+
+`satisfiesAsync code message predicate` builds an asynchronous validator from a `'a -> Task<bool>`; `toAsync` lifts a synchronous one so both can share a list.
+
+```fsharp
+let validateSignUp =
+    createAsyncValidatorFor<SignUp>() {
+        validate      (fun s -> s.Name)  [ isNotEmptyOrWhitespace ]
+        validateAsync (fun s -> s.Email) [ satisfiesAsync "emailFree" "E-mail already used" (fun e -> users.IsFree e) ]
+        validateRecord signUpRules                       // a sync validator made with createValidatorFor
+    }
+
+// Task<Returns<SignUp, ValidationItem>>, ready for returnsTask { }:
+let result = validateSignUp signUp ct |> Validation.toReturnsWithAsync signUp
+```
+
+It reports **exactly what the synchronous validator reports for the same checks**: every failing check, and the errors in **declaration order**, never in completion order. It uses the same engine as `ReturnsTask.traverseArrayParallel` ([§5.13](#513-multitasking-parallel-and-asynchronous-130)), so the same rules apply: the checks must be safe to run concurrently; an exception in a check faults the task, unwrapped, with the one of the earliest declared check; a cancelled token raises `OperationCanceledException`; a `null` record is an `isNotNull` error. `Validation.toReturnsAsync` and `toReturnsWithAsync` bridge the task to `Returns`. The other operations of the synchronous builder (`validateRequired`, `validateUnion`, ...) are not available in the asynchronous one yet; use `validateRecord` with a synchronous validator for them.
+
 **`null` records (1.3.0).** A `null` record is reported as an error and no longer throws `NullReferenceException`: validating a `null` root gives `Errors [ { message = "Must not be null"; property = ""; errorCode = "isNotNull" } ]`, and a `null` child record under `withValidator` is reported under the child's own path (`"Address"`, not `"Address."`).
 
 ### 5.12 Extensions for `Result`, `Choice` and `option`
@@ -1146,7 +1170,7 @@ This file is packed into the NuGet package (`PackageReadmeFile` in `ROP/ROP.fspr
 
 ### Next minor releases (1.x, additive only)
 
-- [ ] **Async validation DSL:** validators that return `Task`, run per property concurrently (the `Task` support itself is done: [§5.13](#513-multitasking-parallel-and-asynchronous-130)).
+- [ ] **Async validation: the remaining operations:** `validateRequired`, `validateUnrequired`, `validateUnion`, `validateSingleCaseUnion` and the `...When` forms for the asynchronous builder, and nested asynchronous child validators (`withAsyncValidator`). Today `validateRecord` with a synchronous validator covers them.
 - [ ] **API documentation site:** generated from the XML docs with `fsdocs`, published on GitHub Pages.
 - [ ] **SourceLink and a symbols package (`.snupkg`):** step into the library while debugging.
 - [ ] **Property-based tests (FsCheck):** check the monad and applicative laws, and the ordering rules in [§3](#where-warnings-and-errors-go).
@@ -1191,7 +1215,8 @@ This release only adds; code written against 1.2.x compiles unchanged.
   - Every parallel or asynchronous function returns **exactly what its sequential namesake returns**: messages in input order, the first failure and the first exception **by index**, never by completion time.
 - `Validation.toReturns` and `Validation.toReturnsWith` bridge the validation DSL to `Returns` ([§5.11](#511-validation-dsl-ropvalidation)).
 - A `null` record in the validation DSL is now reported as an `isNotNull` error instead of throwing `NullReferenceException`; a `null` child record is reported under the child's own property path.
-- 66 more tests (439 in total), run on `net8.0` and `net10.0`. The concurrency tests compare every function with its sequential version on every shape of `Returns`, with several degrees of parallelism, and repeat randomized stress runs (they were also run on a single core).
+- `createAsyncValidatorFor` / `createAsyncValidatorWith`: asynchronous validation DSL with concurrent checks, same errors in the same (declaration) order as the synchronous one; `satisfiesAsync`, `toAsync`, `toReturnsAsync`, `toReturnsWithAsync` ([§5.11](#511-validation-dsl-ropvalidation)).
+- 81 more tests (454 in total), run on `net8.0` and `net10.0`. The concurrency tests compare every function with its sequential version on every shape of `Returns`, with several degrees of parallelism, and repeat randomized stress runs (they were also run on a single core).
 - The NuGet package now declares the FSharp.Core floor per target framework: `net8.0` requires FSharp.Core **8.0.100** (it used to inherit the SDK's 10.0.115, forcing it on .NET 8 projects), `net10.0` requires 10.0.100. The `net8.0` tests run against FSharp.Core 8.0.100.
 
 ### 1.2.0

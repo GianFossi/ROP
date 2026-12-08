@@ -1,0 +1,264 @@
+/// Tests of the asynchronous validation DSL (createAsyncValidatorFor).
+///
+/// The guiding property: for the same checks, the asynchronous validator reports EXACTLY what the synchronous one reports
+/// (every failure, in declaration order), whatever the timing and the degree of parallelism.
+module ValidationAsyncTests
+
+open System
+open System.Threading
+open System.Threading.Tasks
+open Expecto
+open ROP
+open ROP.Validation
+
+type Person = { name: string; age: int; email: string }
+
+let private await (t: Task<'T>) : 'T =
+    if not (t.Wait(TimeSpan.FromSeconds 60.)) then failtest "timeout: the task did not complete in 60 s"
+    t.Result
+
+let private awaitFault (t: Task<'T>) : exn =
+    try
+        await t |> ignore
+        failtest "expected the task to fail"
+    with
+    | :? AggregateException as ae -> ae.InnerException
+    | e -> e
+
+/// A task that yields `f ()` after a delay (keeps the multi-line task blocks out of the lists below).
+let private after (ms: int) (f: unit -> 'a) : Task<'a> =
+    task {
+        do! Task.Delay ms
+        return f ()
+    }
+
+/// Increments the in-flight counter and records the maximum ever seen (thread-safe).
+let private recordIn (inFlight: int array) (maxSeen: int array) : unit =
+    let now = Interlocked.Increment(&inFlight.[0])
+    let rec bump () =
+        let m = Volatile.Read(&maxSeen.[0])
+        if now > m && Interlocked.CompareExchange(&maxSeen.[0], now, m) <> m then bump ()
+    bump ()
+
+let private people =
+    [ { name = "Ann"; age = 30; email = "ann@x.com" }
+      { name = ""; age = 30; email = "ann@x.com" }
+      { name = "Bob"; age = -1; email = "bob@x.com" }
+      { name = ""; age = -5; email = "" }
+      { name = "   "; age = 200; email = "taken@x.com" } ]
+
+/// Reference: the synchronous validator for the same rules (the email rule is "not the taken address").
+let private notTaken propertyName (v: string) =
+    if v = "taken@x.com" then Errors [ { message = "E-mail already used"; property = propertyName; errorCode = "emailFree" } ] else Ok
+
+let private syncValidator =
+    createValidatorFor<Person>() {
+        validate (fun p -> p.name) [ isNotEmptyOrWhitespace ]
+        validate (fun p -> p.age) [ isGreaterThanOrEqualTo 0; isLessThan 150 ]
+        validate (fun p -> p.email) [ isNotEmpty; notTaken ]
+    }
+
+/// The slow, asynchronous version of the "not taken" rule.
+let private notTakenAsync (delayMs: int) =
+    fun propertyName (v: string) ->
+        task {
+            do! Task.Delay delayMs
+            return notTaken propertyName v
+        }
+
+let private asyncValidator (dop: int) =
+    createAsyncValidatorWith<Person> dop {
+        validate (fun p -> p.name) [ isNotEmptyOrWhitespace ]
+        validate (fun p -> p.age) [ isGreaterThanOrEqualTo 0; isLessThan 150 ]
+        validate (fun p -> p.email) [ isNotEmpty ]
+        validateAsync (fun p -> p.email) [ notTakenAsync 5 ]
+    }
+
+let validationAsyncTests =
+    testList "Validation - asynchronous DSL (createAsyncValidatorFor)" [
+
+        test "same outcome as the synchronous validator on every record, for dop 1, 2 and 8" {
+            for dop in [ 1; 2; 8 ] do
+                let v = asyncValidator dop
+                for p in people do
+                    Expect.equal (await (v p CancellationToken.None)) (syncValidator p) $"dop={dop} {p}"
+        }
+
+        test "errors are in DECLARATION order even when the checks finish in the opposite order" {
+            // The first declared check is the slowest: it finishes last but must be reported first.
+            let slowFirst =
+                createAsyncValidatorFor<Person>() {
+                    validateAsync (fun p -> p.name) [ satisfiesAsync "slow" "slow failed" (fun _ -> after 120 (fun () -> false)) ]
+                    validateAsync (fun p -> p.age) [ satisfiesAsync "fast" "fast failed" (fun _ -> Task.FromResult false) ]
+                }
+            for _ in 1 .. 5 do
+                match await (slowFirst people.[0] CancellationToken.None) with
+                | Errors items -> Expect.equal (items |> List.map (fun i -> i.errorCode)) [ "slow"; "fast" ] "declaration order"
+                | Ok -> failtest "expected Errors"
+        }
+
+        test "property names come from the getter expression, as in the synchronous DSL" {
+            match await ((asyncValidator 4) people.[4] CancellationToken.None) with
+            | Errors items -> Expect.contains (items |> List.map (fun i -> i.property)) "email" "email reported"
+            | Ok -> failtest "expected Errors"
+        }
+
+        test "the checks really run concurrently (each waits for the other to start: it would deadlock if run one after the other)" {
+            let s1, s2 = TaskCompletionSource<unit>(TaskCreationOptions.RunContinuationsAsynchronously), TaskCompletionSource<unit>(TaskCreationOptions.RunContinuationsAsynchronously)
+            let waitForOther (mine: TaskCompletionSource<unit>) (other: TaskCompletionSource<unit>) (_: string) : Task<bool> =
+                task {
+                    mine.SetResult ()
+                    do! other.Task
+                    return true
+                }
+            let handshake mine other = satisfiesAsync "h" "h" (waitForOther mine other)
+            let v =
+                createAsyncValidatorWith<Person> 2 {
+                    validateAsync (fun p -> p.name) [ handshake s1 s2 ]
+                    validateAsync (fun p -> p.email) [ handshake s2 s1 ]
+                }
+            Expect.equal (await (v people.[0] CancellationToken.None)) Ok "both ran at the same time"
+        }
+
+        test "dop 1 runs the checks one at a time; dop 4 never exceeds 4" {
+            let inFlight = [| 0 |]
+            let maxSeen = [| 0 |]
+            let check =
+                satisfiesAsync "c" "c" (fun (_: string) ->
+                    task {
+                        recordIn inFlight maxSeen
+                        do! Task.Delay 10
+                        Interlocked.Decrement(&inFlight.[0]) |> ignore
+                        return true
+                    })
+            let build dop =
+                createAsyncValidatorWith<Person> dop {
+                    validateAsync (fun p -> p.name) [ check; check; check ]
+                    validateAsync (fun p -> p.email) [ check; check; check ]
+                }
+            await ((build 1) people.[0] CancellationToken.None) |> ignore
+            Expect.equal maxSeen.[0] 1 "dop 1: sequential"
+            maxSeen.[0] <- 0
+            await ((build 4) people.[0] CancellationToken.None) |> ignore
+            Expect.isLessThanOrEqual maxSeen.[0] 4 "bounded"
+            Expect.isGreaterThanOrEqual maxSeen.[0] 2 "and really concurrent"
+        }
+
+        test "validateAsyncWhen does not even start the check when the predicate is false" {
+            let started = [| 0 |]
+            let counting =
+                satisfiesAsync "c" "c" (fun (_: string) ->
+                    task {
+                        Interlocked.Increment(&started.[0]) |> ignore
+                        return false
+                    })
+            let v =
+                createAsyncValidatorFor<Person>() {
+                    validateAsyncWhen (fun p -> p.age >= 18) (fun p -> p.email) [ counting ]
+                }
+            Expect.equal (await (v { name = "Kid"; age = 10; email = "k@x.com" } CancellationToken.None)) Ok "skipped"
+            Expect.equal started.[0] 0 "not started"
+            match await (v { name = "Adult"; age = 30; email = "a@x.com" } CancellationToken.None) with
+            | Errors [ i ] -> Expect.equal i.errorCode "c" "ran for an adult"
+            | other -> failtestf "unexpected %A" other
+            Expect.equal started.[0] 1 "started once"
+        }
+
+        test "validateWhen (synchronous check, conditional) behaves like the synchronous DSL" {
+            let v =
+                createAsyncValidatorFor<Person>() {
+                    validateWhen (fun p -> p.age >= 18) (fun p -> p.email) [ isNotEmpty ]
+                }
+            Expect.equal (await (v { name = "Kid"; age = 10; email = "" } CancellationToken.None)) Ok "skipped"
+            match await (v { name = "Adult"; age = 30; email = "" } CancellationToken.None) with
+            | Errors [ i ] -> Expect.equal i.errorCode "isNotEmpty" "ran"
+            | other -> failtestf "unexpected %A" other
+        }
+
+        test "validateRecord reuses a synchronous validator; validateRecordAsync checks the whole record" {
+            let v =
+                createAsyncValidatorFor<Person>() {
+                    validateRecord syncValidator
+                    validateRecordAsync (fun p -> after 2 (fun () -> if p.name = "Zed" then Errors [ { message = "same"; property = "name"; errorCode = "same" } ] else Ok))
+                }
+            for p in people do
+                Expect.equal (await (v p CancellationToken.None)) (syncValidator p) $"{p}"
+            match await (v { name = "Zed"; age = 1; email = "z@x.com" } CancellationToken.None) with
+            | Errors [ i ] -> Expect.equal i.errorCode "same" "whole-record check"
+            | other -> failtestf "unexpected %A" other
+        }
+
+        test "an exception thrown by a check faults the task with the original exception (the earliest declared check wins)" {
+            let boom (msg: string) (_: string) (_: string) : Task<ValidationState> =
+                task {
+                    do! Task.Delay 5
+                    failwith msg
+                    return Ok
+                }
+            let v =
+                createAsyncValidatorFor<Person>() {
+                    validateAsync (fun p -> p.name) [ boom "first" ]
+                    validateAsync (fun p -> p.email) [ boom "second" ]
+                }
+            for _ in 1 .. 5 do
+                Expect.equal (awaitFault (v people.[0] CancellationToken.None)).Message "first" "earliest declared"
+        }
+
+        test "a cancelled token raises OperationCanceledException" {
+            use cts = new CancellationTokenSource()
+            cts.Cancel()
+            let ex = awaitFault ((asyncValidator 4) people.[0] cts.Token)
+            Expect.isTrue (ex :? OperationCanceledException) "cancelled"
+        }
+
+        test "a null record is reported as an isNotNull error" {
+            let r = await ((asyncValidator 4) (Unchecked.defaultof<Person>) CancellationToken.None)
+            Expect.equal r (Errors [ { message = "Must not be null"; property = ""; errorCode = "isNotNull" } ]) "null"
+        }
+
+        test "an invalid degree of parallelism is rejected immediately" {
+            Expect.throwsT<ArgumentException> (fun () -> createAsyncValidatorWith<Person> 0 |> ignore) "dop 0"
+        }
+
+        test "toAsync and satisfiesAsync build asynchronous validators" {
+            Expect.equal (await (toAsync isNotEmpty "p" "")) (isNotEmpty "p" "") "toAsync keeps the result"
+            Expect.equal (await (satisfiesAsync "c" "msg" (fun (x: int) -> Task.FromResult (x > 0)) "p" 1)) Ok "passes"
+            Expect.equal (await (satisfiesAsync "c" "msg" (fun (x: int) -> Task.FromResult (x > 0)) "p" 0)) (Errors [ { message = "msg"; property = "p"; errorCode = "c" } ]) "fails"
+        }
+
+        test "toReturnsAsync / toReturnsWithAsync bridge to Returns, and compose with returnsTask { }" {
+            let v = asyncValidator 4
+            let validated (p: Person) = v p CancellationToken.None |> toReturnsWithAsync p
+            Expect.equal (await (validated people.[0])) (Success (people.[0], [])) "valid"
+            match await (validated people.[3]) with
+            | Failure items -> Expect.equal items (match syncValidator people.[3] with Errors e -> e | Ok -> []) "same items"
+            | Success _ -> failtest "expected Failure"
+            let both =
+                returnsTask {
+                    let! a = validated people.[0]
+                    and! b = validated people.[3]
+                    return a, b
+                } |> await
+            Expect.isTrue (match both with Failure _ -> true | _ -> false) "composes"
+            Expect.equal (await (v people.[0] CancellationToken.None |> toReturnsAsync)) (Success ((), [])) "toReturnsAsync"
+        }
+
+        test "stress: 30 runs with random delays always give the synchronous result" {
+            let rnd = Random(7)
+            let jittery =
+                createAsyncValidatorWith<Person> 8 {
+                    validateAsync (fun p -> p.name) [ satisfiesAsync "n" "n" (fun (s: string) -> after (rnd.Next 4) (fun () -> not (String.IsNullOrWhiteSpace s))) ]
+                    validateAsync (fun p -> p.age) [ satisfiesAsync "a" "a" (fun (a: int) -> after (rnd.Next 4) (fun () -> a >= 0 && a < 150)) ]
+                    validateAsync (fun p -> p.email) [ satisfiesAsync "e" "e" (fun (e: string) -> after (rnd.Next 4) (fun () -> e <> "" && e <> "taken@x.com")) ]
+                }
+            let reference =
+                createValidatorFor<Person>() {
+                    validate (fun p -> p.name) [ (fun n (s: string) -> if String.IsNullOrWhiteSpace s then Errors [ { message = "n"; property = n; errorCode = "n" } ] else Ok) ]
+                    validate (fun p -> p.age) [ (fun n (a: int) -> if a >= 0 && a < 150 then Ok else Errors [ { message = "a"; property = n; errorCode = "a" } ]) ]
+                    validate (fun p -> p.email) [ (fun n (e: string) -> if e <> "" && e <> "taken@x.com" then Ok else Errors [ { message = "e"; property = n; errorCode = "e" } ]) ]
+                }
+            for run in 1 .. 30 do
+                for p in people do
+                    Expect.equal (await (jittery p CancellationToken.None)) (reference p) $"run {run} {p}"
+        }
+    ]

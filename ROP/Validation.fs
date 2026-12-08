@@ -17,6 +17,8 @@ namespace ROP
 
 open System
 open System.Linq.Expressions
+open System.Threading
+open System.Threading.Tasks
 
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
@@ -701,3 +703,230 @@ module Validation =
         match state with
         | Errors (_ :: _ as items) -> Failure items
         | _ -> Returns.ok value
+
+    // ----------------------------------------------------------------------------------------------- //
+    // Asynchronous validation
+    // ----------------------------------------------------------------------------------------------- //
+
+    /// <summary>
+    /// An asynchronous validator: the record, a cancellation token, and a task of the validation outcome.
+    /// Produced by <see cref="createAsyncValidatorFor"/>.
+    /// </summary>
+    type AsyncValidator<'targetType> = 'targetType -> CancellationToken -> Task<ValidationState>
+
+    /// <summary>
+    /// Internal, type-erased representation of one "validate this property" declaration of an
+    /// <c>AsyncValidatorBuilder</c> (the asynchronous counterpart of <c>PropertyValidatorConfig</c>).
+    /// </summary>
+    type AsyncPropertyValidatorConfig =
+        {
+            /// Whether this declaration applies to a given record (always true for the unconditional operations).
+            predicate: (obj -> bool)
+            /// The compiled validators, each producing its own independent task of a <c>ValidationState</c>.
+            validators: (obj -> Task<ValidationState>) list
+        }
+
+    /// <summary>Lifts a synchronous property validator (<c>string -&gt; 'a -&gt; ValidationState</c>) to the asynchronous shape, so the two kinds can share one list.</summary>
+    /// <param name="validator">A synchronous validator, e.g. <c>isNotEmpty</c>.</param>
+    /// <returns>The same validator returning a completed task.</returns>
+    let toAsync (validator: string -> 'propertyType -> ValidationState) : string -> 'propertyType -> Task<ValidationState> =
+        fun propertyName value -> Task.FromResult (validator propertyName value)
+
+    /// <summary>
+    /// Builds an asynchronous property validator from an asynchronous predicate (e.g. "is this e-mail free?"): the validation
+    /// passes when the predicate yields <c>true</c>, and fails with the given message and error code otherwise.
+    /// </summary>
+    /// <param name="errorCode">The machine-readable code of the failure.</param>
+    /// <param name="message">The human-readable message of the failure.</param>
+    /// <param name="predicate">The asynchronous check; <c>true</c> means valid.</param>
+    /// <returns>A <c>string -&gt; 'a -&gt; Task&lt;ValidationState&gt;</c> validator (property name, then value).</returns>
+    let satisfiesAsync (errorCode: string) (message: string) (predicate: 'propertyType -> Task<bool>) : string -> 'propertyType -> Task<ValidationState> =
+        fun propertyName value ->
+            task {
+                let! ok = predicate value
+                return
+                    if ok then Ok
+                    else Errors [ { message = message; property = propertyName; errorCode = errorCode } ]
+            }
+
+    /// <summary>
+    /// Wraps an asynchronous property validator into the type-erased <c>obj -&gt; Task&lt;ValidationState&gt;</c> bound to a
+    /// specific property (the asynchronous counterpart of the private <c>packageValidator</c>).
+    /// </summary>
+    let private packageAsyncValidator (propertyGetterExpr:Expression<Func<'targetType, 'propertyType>>) (validator:(string -> 'propertyType -> Task<ValidationState>)) =
+        let propertyName = propertyGetterExpr |> getPropertyPath
+        let propertyGetter = propertyGetterExpr.Compile()
+        fun (value:obj) -> validator propertyName (propertyGetter.Invoke(value :?> 'targetType))
+
+    /// <summary>
+    /// Computation-expression builder for ASYNCHRONOUS validators: the declared checks may be synchronous or return a
+    /// <c>Task</c> (a database lookup, a web service), and they run CONCURRENTLY, at most <c>maxDegreeOfParallelism</c> at a time.
+    /// On <c>Run</c> it produces an <see cref="AsyncValidator{T}"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Same outcome as the synchronous builder</b> for the same checks: every failing check is reported, and the
+    /// errors are in DECLARATION order, never in completion order, whatever the timing.</para>
+    /// <para>The checks must be safe to run concurrently (no unsynchronized shared state). An exception thrown by a check
+    /// faults the task (unwrapped; the one of the earliest declared check). A cancelled token raises
+    /// <c>OperationCanceledException</c>. A <c>null</c> record is reported as an <c>isNotNull</c> error.</para>
+    /// <para>Available operations: <c>validate</c>, <c>validateWhen</c> (synchronous checks), <c>validateAsync</c>,
+    /// <c>validateAsyncWhen</c>, <c>validateRecord</c>, <c>validateRecordAsync</c> (checks on the whole record).</para>
+    /// </remarks>
+    type AsyncValidatorBuilder<'targetType>(maxDegreeOfParallelism: int) =
+        do if maxDegreeOfParallelism < 1 then invalidArg (nameof maxDegreeOfParallelism) "must be at least 1"
+
+        /// <summary>Starts the computation expression with an empty list of declarations.</summary>
+        member __.Yield (_: unit) : AsyncPropertyValidatorConfig list = []
+
+        /// <summary>Compiles the declarations into the asynchronous validation function.</summary>
+        /// <param name="config">The declarations accumulated by the CE.</param>
+        /// <returns>A function from a record and a cancellation token to a task of the validation outcome.</returns>
+        member __.Run (config: AsyncPropertyValidatorConfig list) : AsyncValidator<'targetType> =
+            fun (record: 'targetType) (cancellationToken: CancellationToken) ->
+                task {
+                    let boxed = record :> obj
+                    if isNull boxed then
+                        return Errors [ { message = "Must not be null"; property = ""; errorCode = "isNotNull" } ]
+                    else
+                        // The checks that apply to this record, in declaration order.
+                        let checks = [| for p in config do
+                                            if p.predicate boxed then
+                                                yield! p.validators |]
+                        // Same engine (and guarantees) as ReturnsTask.traverseArrayParallel: bounded concurrency, results combined in
+                        // index order, lowest-index exception, cancellation. Errors of every failing check are accumulated.
+                        let! outcome =
+                            ReturnsTask.traverseArrayParallel maxDegreeOfParallelism cancellationToken
+                                (fun (check: obj -> Task<ValidationState>) ->
+                                    task {
+                                        let! state = check boxed
+                                        return toReturns state
+                                    })
+                                checks
+                        return
+                            match outcome with
+                            | Success _ -> Ok
+                            | Failure items -> Errors items
+                }
+
+        /// <summary>Declares synchronous validators for a property, always run.</summary>
+        /// <param name="config">The declarations so far.</param>
+        /// <param name="propertyGetter">Quoted expression selecting the property.</param>
+        /// <param name="validatorFunctions">The synchronous validators to run on the property's value.</param>
+        [<CustomOperation("validate")>]
+        member this.validate (config: AsyncPropertyValidatorConfig list,
+                              propertyGetter:Expression<Func<'targetType,'propertyType>>,
+                              validatorFunctions:(string -> 'propertyType -> ValidationState) list) =
+            config @ [
+                {
+                    predicate  = (fun _ -> true)
+                    validators = validatorFunctions |> List.map (fun v -> packageAsyncValidator propertyGetter (toAsync v))
+                }
+            ]
+
+        /// <summary>Declares synchronous validators for a property, run only when the record satisfies <paramref name="predicate"/>.</summary>
+        /// <param name="config">The declarations so far.</param>
+        /// <param name="predicate">Whether the validators apply to the record.</param>
+        /// <param name="propertyGetter">Quoted expression selecting the property.</param>
+        /// <param name="validatorFunctions">The synchronous validators.</param>
+        [<CustomOperation("validateWhen")>]
+        member this.validateWhen (config: AsyncPropertyValidatorConfig list,
+                                  predicate:('targetType -> bool),
+                                  propertyGetter:Expression<Func<'targetType,'propertyType>>,
+                                  validatorFunctions:(string -> 'propertyType -> ValidationState) list) =
+            config @ [
+                {
+                    predicate  = packagePredicate predicate
+                    validators = validatorFunctions |> List.map (fun v -> packageAsyncValidator propertyGetter (toAsync v))
+                }
+            ]
+
+        /// <summary>Declares asynchronous validators for a property, always run (concurrently with the other declared checks).</summary>
+        /// <param name="config">The declarations so far.</param>
+        /// <param name="propertyGetter">Quoted expression selecting the property.</param>
+        /// <param name="validatorFunctions">The asynchronous validators (see <see cref="satisfiesAsync"/>, <see cref="toAsync"/>).</param>
+        [<CustomOperation("validateAsync")>]
+        member this.validateAsync (config: AsyncPropertyValidatorConfig list,
+                                   propertyGetter:Expression<Func<'targetType,'propertyType>>,
+                                   validatorFunctions:(string -> 'propertyType -> Task<ValidationState>) list) =
+            config @ [
+                {
+                    predicate  = (fun _ -> true)
+                    validators = validatorFunctions |> List.map (packageAsyncValidator propertyGetter)
+                }
+            ]
+
+        /// <summary>Declares asynchronous validators for a property, run only when the record satisfies <paramref name="predicate"/> (otherwise not even started).</summary>
+        /// <param name="config">The declarations so far.</param>
+        /// <param name="predicate">Whether the validators apply to the record.</param>
+        /// <param name="propertyGetter">Quoted expression selecting the property.</param>
+        /// <param name="validatorFunctions">The asynchronous validators.</param>
+        [<CustomOperation("validateAsyncWhen")>]
+        member this.validateAsyncWhen (config: AsyncPropertyValidatorConfig list,
+                                       predicate:('targetType -> bool),
+                                       propertyGetter:Expression<Func<'targetType,'propertyType>>,
+                                       validatorFunctions:(string -> 'propertyType -> Task<ValidationState>) list) =
+            config @ [
+                {
+                    predicate  = packagePredicate predicate
+                    validators = validatorFunctions |> List.map (packageAsyncValidator propertyGetter)
+                }
+            ]
+
+        /// <summary>Declares a synchronous check on the WHOLE record (e.g. a validator built with <c>createValidatorFor</c>, or a cross-field rule).</summary>
+        /// <param name="config">The declarations so far.</param>
+        /// <param name="validator">The record-level check.</param>
+        [<CustomOperation("validateRecord")>]
+        member this.validateRecord (config: AsyncPropertyValidatorConfig list, validator: 'targetType -> ValidationState) =
+            config @ [
+                {
+                    predicate  = (fun _ -> true)
+                    validators = [ fun (record: obj) -> Task.FromResult (validator (record :?> 'targetType)) ]
+                }
+            ]
+
+        /// <summary>Declares an asynchronous check on the WHOLE record (e.g. uniqueness against a database).</summary>
+        /// <param name="config">The declarations so far.</param>
+        /// <param name="validator">The asynchronous record-level check.</param>
+        [<CustomOperation("validateRecordAsync")>]
+        member this.validateRecordAsync (config: AsyncPropertyValidatorConfig list, validator: 'targetType -> Task<ValidationState>) =
+            config @ [
+                {
+                    predicate  = (fun _ -> true)
+                    validators = [ fun (record: obj) -> validator (record :?> 'targetType) ]
+                }
+            ]
+
+    /// <summary>
+    /// Entry point of the asynchronous validation DSL, with the default degree of parallelism (8 concurrent checks):
+    /// <c>createAsyncValidatorFor&lt;Person&gt;() { validateAsync (fun p -&gt; p.Email) [ satisfiesAsync "emailFree" "E-mail already used" isFree ] }</c>.
+    /// </summary>
+    /// <typeparam name="targetType">The record type the resulting validator validates.</typeparam>
+    /// <returns>A fresh <c>AsyncValidatorBuilder</c>.</returns>
+    let createAsyncValidatorFor<'targetType>() =
+        AsyncValidatorBuilder<'targetType>(8)
+
+    /// <summary>Like <see cref="createAsyncValidatorFor"/> with an explicit limit on concurrent checks.</summary>
+    /// <param name="maxDegreeOfParallelism">How many checks may run at the same time (at least 1; 1 makes them run one after the other).</param>
+    /// <typeparam name="targetType">The record type the resulting validator validates.</typeparam>
+    /// <returns>A fresh <c>AsyncValidatorBuilder</c>.</returns>
+    let createAsyncValidatorWith<'targetType> (maxDegreeOfParallelism: int) =
+        AsyncValidatorBuilder<'targetType>(maxDegreeOfParallelism)
+
+    /// <summary>Asynchronous <see cref="toReturns"/>.</summary>
+    /// <param name="state">The task of a validation outcome.</param>
+    /// <returns>A task of a Success of unit, or of a Failure with every <c>ValidationItem</c>.</returns>
+    let toReturnsAsync (state: Task<ValidationState>) : Task<Returns<unit, ValidationItem>> =
+        task {
+            let! s = state
+            return toReturns s
+        }
+
+    /// <summary>Asynchronous <see cref="toReturnsWith"/>.</summary>
+    /// <param name="value">The value returned when validation passed.</param>
+    /// <param name="state">The task of a validation outcome.</param>
+    /// <returns>A task of a Success of <paramref name="value"/>, or of a Failure with every <c>ValidationItem</c>.</returns>
+    let toReturnsWithAsync (value: 'value) (state: Task<ValidationState>) : Task<Returns<'value, ValidationItem>> =
+        task {
+            let! s = state
+            return toReturnsWith value s
+        }

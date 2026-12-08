@@ -11,6 +11,7 @@
   <ItemGroup>
     <Compile Include="Performance.fs" />
     <Compile Include="Concurrency.fs" />
+    <Compile Include="ValidationAsync.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
 
