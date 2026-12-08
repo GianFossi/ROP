@@ -22,7 +22,7 @@
 //
 // Sections:
 //   A.  Domain types and message discriminated union
-//   B.  Basic constructors: ok, warn, warnmany, fail, failmany
+//   B.  Basic constructors: ok, warn, warnMany, fail, failMany
 //   C.  Sequential pipeline with >>= and >=>
 //   D.  Parallel applicative with <!> and <*>
 //   E.  validateAll — collect ALL errors/warnings from independent validators
@@ -98,7 +98,7 @@ let r2 = Returns.warn (LowEfficiency 0.42) 0.42
 // Success (0.42, [LowEfficiency 0.42])
 
 /// <summary>Success with two warnings.</summary>
-let r3 = Returns.warnmany [LowEfficiency 0.42; HighPressure 150.0] 0.42
+let r3 = Returns.warnMany [LowEfficiency 0.42; HighPressure 150.0] 0.42
 // Success (0.42, [LowEfficiency 0.42; HighPressure 150.0])
 
 /// <summary>Failure with one error.</summary>
@@ -106,14 +106,14 @@ let r4 = Returns.fail<double,HXMessage> (NegativeValue ("diameter", -0.3))
 // Failure [NegativeValue ("diameter", -0.3)]
 
 /// <summary>Failure with two errors.</summary>
-let r5 = Returns.failmany<double,HXMessage> [NegativeValue ("diameter", -0.3); ZeroValue "length"]
+let r5 = Returns.failMany<double,HXMessage> [NegativeValue ("diameter", -0.3); ZeroValue "length"]
 // Failure [NegativeValue ("diameter", -0.3); ZeroValue "length"]
 
 printfn "ok       : %A" r1
 printfn "warn     : %A" r2
-printfn "warnmany : %A" r3
+printfn "warnMany : %A" r3
 printfn "fail     : %A" r4
-printfn "failmany : %A" r5
+printfn "failMany : %A" r5
 
 // ====================================================================================================== //
 // C. SEQUENTIAL PIPELINE WITH >>= AND >=>

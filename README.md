@@ -196,9 +196,9 @@ Signatures use `'T` for the success type and `'M` for the message type. Every fu
 | --- | --- | --- |
 | `Returns.ok` | `'T -> Returns<'T,'M>` | Success, no warnings |
 | `Returns.warn` | `'M -> 'T -> Returns<'T,'M>` | Success with one warning |
-| `Returns.warnmany` | `'M seq -> 'T -> Returns<'T,'M>` | Success with several warnings |
+| `Returns.warnMany` | `'M seq -> 'T -> Returns<'T,'M>` | Success with several warnings |
 | `Returns.fail` | `'M -> Returns<'T,'M>` | Failure with one error |
-| `Returns.failmany` | `'M seq -> Returns<'T,'M>` | Failure with several errors; pass at least one |
+| `Returns.failMany` | `'M seq -> Returns<'T,'M>` | Failure with several errors; pass at least one |
 | `Returns.tryCatch` | `('a -> 'b) -> 'a -> Returns<'b,exn>` | runs a function and turns an exception into a Failure; `OutOfMemoryException` is not caught |
 
 #### 5.2 Inspecting and leaving the railway
@@ -206,7 +206,7 @@ Signatures use `'T` for the success type and `'M` for the message type. Every fu
 | Function | Signature | Notes |
 | --- | --- | --- |
 | `Returns.(\|Pass\|Warn\|Fail\|)` | active pattern | `Pass v` for no warnings, `Warn (v, ws)`, `Fail errs` |
-| `Returns.isSucceeded` / `isFailure` / `hasWarnings` | `Returns<'T,'M> -> bool` | |
+| `Returns.isSuccess` / `isFailure` / `hasWarnings` | `Returns<'T,'M> -> bool` | |
 | `Returns.defaultValue` | `'T -> Returns<'T,'M> -> 'T` | **drops warnings and errors** |
 | `Returns.defaultWith` | `('M list -> 'T) -> Returns<'T,'M> -> 'T` | fallback computed from the errors; drops warnings |
 | `Returns.valueOrFailwith` | `Returns<'T,'M> -> 'T` | throws with every error joined; drops warnings |
@@ -277,7 +277,7 @@ Signatures use `'T` for the success type and `'M` for the message type. Every fu
 | `Returns.filterWith` | `('T -> bool) -> ('T -> 'M) -> …` | builds the message only on failure |
 | `Returns.recover` | `('M list -> Returns<'T,'M>) -> Returns<'T,'M> -> Returns<'T,'M>` | Failure → fallback; mark the fallback with a warning |
 | `Returns.failOnWarnings` | `Returns<'T,'M> -> Returns<'T,'M>` | a Success with warnings becomes a Failure ("strict mode") |
-| `Returns.jointMessages` / `jointMessage` | `'M list -> Returns<'T,'M> -> Returns<'T,'M>` | appends messages to whichever case the value is in |
+| `Returns.appendMessages` / `appendMessage` | `'M list -> Returns<'T,'M> -> Returns<'T,'M>` | appends messages to whichever case the value is in |
 
 #### 5.8 Messages: transform, aggregate, add context
 
@@ -489,9 +489,9 @@ open ROP
 
 Returns.ok<int,string> 10                          // Success (10, [])
 Returns.warn<int,string> "near the limit" 10        // Success (10, ["near the limit"])
-Returns.warnmany<int,string> ["w1"; "w2"] 10        // Success (10, ["w1"; "w2"])
+Returns.warnMany<int,string> ["w1"; "w2"] 10        // Success (10, ["w1"; "w2"])
 Returns.fail<int,string> "boom"                     // Failure ["boom"]
-Returns.failmany<int,string> ["e1"; "e2"]           // Failure ["e1"; "e2"]
+Returns.failMany<int,string> ["e1"; "e2"]           // Failure ["e1"; "e2"]
 ```
 
 #### 2. Sequential composition (`>>=`, `>=>`) — short-circuit on first failure
@@ -883,7 +883,7 @@ Each pitfall below was found in real use or while testing this library.
 | 10 | `open ROP.Returns.Operators` in numeric code | `&&&` hides the bitwise AND on integers | use `%` or `Microsoft.FSharp.Core.Operators.(&&&)`, or open the operators only where needed |
 | 11 | Interpolated numbers in messages: `$"{x}"` | follows the current culture, so an Italian machine prints `115,2`, and floats print every digit (`115,20000000000002`) | `sprintf "%.1f" x`, which is invariant and formatted |
 | 12 | Validating a `null` record with the DSL *(before 1.3.0)* | `NullReferenceException` | upgrade to 1.3.0: a `null` record is now reported as an `isNotNull` error |
-| 13 | Constructing `Failure []` by hand | a "failure without errors" is reported as `Fail []` | always fail with at least one message (`Returns.fail`/`failmany`) |
+| 13 | Constructing `Failure []` by hand | a "failure without errors" is reported as `Fail []` | always fail with at least one message (`Returns.fail`/`failMany`) |
 | 14 | `Returns` in a per-node / per-iteration hot kernel | 32 B or more per step | struct state + flags enum in the kernel, `Returns` at the edge (§8) |
 | 15 | `for` loops in `returns { }` before 1.2.0 | did not compile | upgrade to 1.2.0 or later |
 | 16 | `Result.fold results` written for 1.3.0 (fold over a sequence) | type errors: `Result.fold` is now FSharp.Core's | use `Result.foldSeq` |
@@ -928,7 +928,7 @@ Since v1.1.0, a clean pipeline costs one `Success` (32 B) per step on both runti
 | Layer | Runs | Uses |
 | --- | --- | --- |
 | Kernel | per node / iteration | struct state + flags enum, combined with `\|\|\|`; **no `Returns`** |
-| Edge | once per solve / request | decode flags into `Returns.warnmany` / `Returns.fail`, then ordinary ROP upstream |
+| Edge | once per solve / request | decode flags into `Returns.warnMany` / `Returns.fail`, then ordinary ROP upstream |
 | Warm paths | per solve | `Returns` freely; prefer `warnIfLazy`, `traverseArray*`, and `dedupeWarnings`/`summariseWarnings` before reporting |
 
 In ROP code that loops, do not re-apply `warnIf` to one accumulating value: each call copies every warning collected so far, which is quadratic. Thread the state with `Returns.foldSteps` instead (linear, chronological warnings); [docs/ZERO-ALLOC.md](https://github.com/GianFossi/ROP/blob/master/docs/ZERO-ALLOC.md) has the measurements.

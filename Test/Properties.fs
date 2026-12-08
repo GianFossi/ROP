@@ -71,7 +71,7 @@ let returnsLawTests =
             Returns.bind (fun x -> Returns.ok (x + a)) r = Returns.map (fun x -> x + a) r)
         prop "bind never changes the outcome kind of a failure" (fun (es: string list) (k: int) ->
             let es = if List.isEmpty es then [ "e" ] else es
-            Returns.isSucceeded (Returns.bind (switchFrom "f" k) (Failure es)) = false)
+            Returns.isSuccess (Returns.bind (switchFrom "f" k) (Failure es)) = false)
         prop "applicative identity: apply (ok id) r = r" (fun (r: R) -> Returns.apply (Returns.ok id) r = r)
         prop "applicative homomorphism: apply (ok f) (ok x) = ok (f x)" (fun (x: int) (a: int) ->
             (Returns.apply (Returns.ok (fun v -> v + a)) (Returns.ok x) : R) = Returns.ok (x + a))
@@ -86,7 +86,7 @@ let returnsTraversalPropertyTests =
         prop "traverseList succeeds iff every item succeeds" (fun (xs: int list) (k: int) ->
             let f = switchFrom "f" k
             let r = Returns.traverseList f xs
-            Returns.isSucceeded r = (xs |> List.forall (f >> Returns.isSucceeded)))
+            Returns.isSuccess r = (xs |> List.forall (f >> Returns.isSuccess)))
         prop "traverseList keeps the values in input order when everything succeeds" (fun (xs: int list) (a: int) ->
             match Returns.traverseList (fun x -> Returns.ok (x + a)) xs with
             | Success (vs, []) -> vs = List.map (fun x -> x + a) xs
@@ -103,7 +103,7 @@ let returnsTraversalPropertyTests =
             | Success _ -> xs |> List.forall (fun x -> x % 2 <> 0))
         prop "traverseList and traverseListFailFast agree when nothing fails" (fun (xs: int list) (a: int) ->
             let f x : R = Returns.warn "w" (x + a)
-            Returns.traverseList f xs |> Returns.isSucceeded = (Returns.traverseListFailFast f xs |> Returns.isSucceeded)
+            Returns.traverseList f xs |> Returns.isSuccess = (Returns.traverseListFailFast f xs |> Returns.isSuccess)
             && (Returns.traverseList f xs |> Returns.toResult |> Result.map fst) = (Returns.traverseListFailFast f xs |> Returns.toResult |> Result.map fst))
         prop "traverseList f = sequenceList (List.map f)" (fun (xs: int list) (k: int) ->
             let f = switchFrom "f" k

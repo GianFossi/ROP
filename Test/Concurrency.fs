@@ -289,7 +289,7 @@ let returnsTaskBuilderTests =
         }
 
         test "for loop: warnings in order, same as returns { }; a Failure stops it and keeps earlier warnings first" {
-            let step (x: int) = if x = 3 then Returns.failmany [ "e3" ] else Returns.warn $"w{x}" ()
+            let step (x: int) = if x = 3 then Returns.failMany [ "e3" ] else Returns.warn $"w{x}" ()
             let sync = returns { for x in [ 1; 2; 3; 4 ] do do! step x }
             let asyn = returnsTask { for x in [ 1; 2; 3; 4 ] do do! step x } |> await
             Expect.equal asyn sync "same as sync"

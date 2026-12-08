@@ -115,7 +115,7 @@ module Returns =
     /// <param name="msgs">The list of Warning Message associated to the Success value.</param>
     /// <param name="x">The Success value.</param>
     /// <returns>A Success carrying <paramref name="x"/> and the given sequence of warnings materialized as a list.</returns>
-    let warnmany<'TSuccess,'TMessage> (msgs:'TMessage seq) (x:'TSuccess) : Returns<'TSuccess,'TMessage> =
+    let warnMany<'TSuccess,'TMessage> (msgs:'TMessage seq) (x:'TSuccess) : Returns<'TSuccess,'TMessage> =
         // Seq.toList forces evaluation once here, so the warnings are captured immediately rather than
         // re-enumerating a lazy sequence on every future read.
         Success(x,msgs |> Seq.toList )
@@ -234,7 +234,7 @@ module Returns =
     /// </summary>
     /// <param name="msgs">The list of Failure Messages associated to the Failure status.</param>
     /// <returns>A Failure carrying the given sequence of errors materialized as a list.</returns>
-    let failmany<'TSuccess,'TMessage> (msgs:'TMessage seq) : Returns<'TSuccess,'TMessage> =
+    let failMany<'TSuccess,'TMessage> (msgs:'TMessage seq) : Returns<'TSuccess,'TMessage> =
         Failure( msgs |> Seq.toList )
 
     // -------------------------------------------------------------------------------------- //
@@ -361,7 +361,7 @@ module Returns =
     /// </summary>
     /// <param name="returns">The input <c>Returns</c> (result) type.</param>
     /// <returns>Returns True if the input <c>Returns</c> (result) container is a Success, otherwise False if it is a Failure.</returns>
-    let isSucceeded (returns : Returns<'TSuccess,'TMessage>) =
+    let isSuccess (returns : Returns<'TSuccess,'TMessage>) =
         match returns with
         | Success _ -> true
         | _ -> false
@@ -404,13 +404,13 @@ module Returns =
     /// Takes a Option and transform it into an <c>Returns</c> (result) container.
     /// If Some then its Value is wrapped into a Success otherwise returns a Failure with the specified message.
     /// </summary>
-    /// <param name="failureMesssage">The message to use for the Failure produced when the option is None.</param>
+    /// <param name="failureMessage">The message to use for the Failure produced when the option is None.</param>
     /// <param name="option">The input option type.</param>
-    /// <returns>A Success wrapping the option's value when <c>Some</c>; otherwise a Failure carrying <paramref name="failureMesssage"/>.</returns>
-    let ofOption (failureMesssage:'TMessage) (option:option<'TSuccess>) =
+    /// <returns>A Success wrapping the option's value when <c>Some</c>; otherwise a Failure carrying <paramref name="failureMessage"/>.</returns>
+    let ofOption (failureMessage:'TMessage) (option:option<'TSuccess>) =
         match option with
         | Some x -> ok x
-        | None -> fail failureMesssage
+        | None -> fail failureMessage
 
     // -------------------------------------------------------------------------------------- //
 
@@ -429,13 +429,13 @@ module Returns =
     /// Takes a <c>ValueOption</c> and transforms it into a <c>Returns</c> (result) container.
     /// If <c>ValueSome</c> its value is wrapped into a Success, otherwise a Failure with the specified message is returned.
     /// </summary>
-    /// <param name="failureMesssage">The message to use for the Failure produced when the option is <c>ValueNone</c>.</param>
+    /// <param name="failureMessage">The message to use for the Failure produced when the option is <c>ValueNone</c>.</param>
     /// <param name="option">The input value-option type.</param>
-    /// <returns>A Success wrapping the value when <c>ValueSome</c>; otherwise a Failure carrying <paramref name="failureMesssage"/>.</returns>
-    let ofValueOption (failureMesssage:'TMessage) (option:voption<'TSuccess>) =
+    /// <returns>A Success wrapping the value when <c>ValueSome</c>; otherwise a Failure carrying <paramref name="failureMessage"/>.</returns>
+    let ofValueOption (failureMessage:'TMessage) (option:voption<'TSuccess>) =
         match option with
         | ValueSome x -> ok x
-        | ValueNone -> fail failureMesssage
+        | ValueNone -> fail failureMessage
 
     // -------------------------------------------------------------------------------------- //
 
@@ -565,7 +565,7 @@ module Returns =
     let ofChoice (choice : Choice<'TSuccess * 'TMessage list, 'TMessage list>) =
         match choice with
         | Choice1Of2 (value, warns) -> Success (value, warns)
-        | Choice2Of2 errors -> failmany errors
+        | Choice2Of2 errors -> failMany errors
 
     // -------------------------------------------------------------------------------------- //
 
@@ -587,7 +587,7 @@ module Returns =
     let ofResult (result: Result<'TSuccess * 'TMessage list, 'TMessage list>) =
         match result with
         | Result.Ok (value, warns) -> Success (value, warns)
-        | Result.Error errors -> failmany errors
+        | Result.Error errors -> failMany errors
 
     /// <summary>
     /// Converts a plain (warning-less, single-error) <c>Result&lt;'TSuccess,'TMessage&gt;</c> into a <c>Returns</c> (result) container.
@@ -661,7 +661,7 @@ module Returns =
     /// <param name="messages">The given (new) messages to be appended the existing waring or error messages.</param>
     /// <param name="returns">The input <c>Returns</c> (result) type.</param>
     /// <returns>The result of merging the given (new) messages to the existing warning or error messages, in base of the current status of the input <c>Returns</c> (result) container.</returns>
-    let inline jointMessages (messages : 'TMessage list) (returns : Returns<'TSuccess,'TMessage>) =
+    let inline appendMessages (messages : 'TMessage list) (returns : Returns<'TSuccess,'TMessage>) =
         // Note the append order: the returns' OWN messages come first, then the supplied "messages" - this
         // is what gives `bind` its documented (and test-covered) "newest step's messages first" ordering
         // when composed in a chain, since each step's own result becomes the "messages" side of the next call.
@@ -682,8 +682,8 @@ module Returns =
     /// <param name="message">The given (new) message to be appended the existing waring or error messages.</param>
     /// <param name="returns">The input <c>Returns</c> (result) type.</param>
     /// <returns>The result of merging the given (new) message to the existing warning or error messages, in base of the current status of the input <c>Returns</c> (result) container.</returns>
-    let inline jointMessage (message : 'TMessage) (returns : Returns<'TSuccess,'TMessage>) =
-        jointMessages [message] returns
+    let inline appendMessage (message : 'TMessage) (returns : Returns<'TSuccess,'TMessage>) =
+        appendMessages [message] returns
 
     // -------------------------------------------------------------------------------------- //
 
@@ -705,13 +705,13 @@ module Returns =
     /// Note: the infix operator version is: ">>=".
     /// <returns>The Failure unchanged if the input failed; otherwise the result of <paramref name="switchFunction"/> with the input's warnings folded in.</returns>
     let inline bind (switchFunction : 'TSuccess1 -> Returns<'TSuccess2,'TMessage> ) (returns : Returns<'TSuccess1,'TMessage>) =
-        // On Success, run the next step and fold this step's warnings into its result (see jointMessages
+        // On Success, run the next step and fold this step's warnings into its result (see appendMessages
         // for the resulting message ordering); on Failure, short-circuit and propagate the errors as-is.
         // Matched directly rather than through `either` with local lambdas, which allocated closures on every call
-        // (bind sits on the hottest path of any pipeline); jointMessages returns the step's result as-is when there
+        // (bind sits on the hottest path of any pipeline); appendMessages returns the step's result as-is when there
         // are no warnings to fold in.
         match returns with
-        | Success (s, msgs) -> switchFunction s |> jointMessages msgs
+        | Success (s, msgs) -> switchFunction s |> appendMessages msgs
         | Failure msgs      -> Failure msgs
 
     // -------------------------------------------------------------------------------------- //
@@ -1066,14 +1066,14 @@ module Returns =
     /// <param name="state">The initial (seed) <c>Returns</c> value the fold starts from.</param>
     /// <param name="returns">The sequence of <c>Returns</c> values to fold over.</param>
     /// <returns>The final accumulated Success (all warnings collected, in order), or Failure (all errors collected, in order) once any element fails.</returns>
-    let inline fold (folder: 'SuccesState->'TSuccess->'SuccesState) (state: Returns<'SuccesState,'Message>) (returns : Returns<'TSuccess,'Message> seq ) =
+    let inline fold (folder: 'SuccessState->'TSuccess->'SuccessState) (state: Returns<'SuccessState,'Message>) (returns : Returns<'TSuccess,'Message> seq ) =
         // Accumulate warnings/errors in reverse (cheap prepend) and reverse once at the end. The running state is
         // kept in mutable locals rather than an immutable accumulator, so no wrapper is allocated per element.
         // `succeeding` is true while still folding a Success; once any element fails it turns false, and from
         // then on `msgsRev` holds the (reversed) errors only.
         use e = returns.GetEnumerator()
         let mutable succeeding = true
-        let mutable current = Unchecked.defaultof<'SuccesState>
+        let mutable current = Unchecked.defaultof<'SuccessState>
         let mutable msgsRev : 'Message list = []
         match state with
         | Success (s, msgs) -> current <- s; msgsRev <- List.rev msgs
@@ -1231,7 +1231,7 @@ module Returns =
 
         match ( switchFunction1 value ) with
         // First step succeeded: run the second step and fold the first step's warnings into its result.
-        | Success (s,msgs) -> ( switchFunction2 s ) |> ( jointMessages msgs )
+        | Success (s,msgs) -> ( switchFunction2 s ) |> ( appendMessages msgs )
         // First step failed: short-circuit, the second step never runs.
         | Failure f -> Failure f
         (*

@@ -167,13 +167,13 @@ module Result =
     /// <summary>
     /// Creates a <c>Result</c> container from a Option.
     /// </summary>
-    /// <param name="errorMesssage">The error to use when the option is <c>None</c>.</param>
+    /// <param name="errorMessage">The error to use when the option is <c>None</c>.</param>
     /// <param name="option">The input option type.</param>
-    /// <returns>An Ok of the option's value when <c>Some</c>; otherwise an Error carrying <paramref name="errorMesssage"/>.</returns>
-    let ofOption (errorMesssage:'Error ) (option: Option<'T>) =
+    /// <returns>An Ok of the option's value when <c>Some</c>; otherwise an Error carrying <paramref name="errorMessage"/>.</returns>
+    let ofOption (errorMessage:'Error ) (option: Option<'T>) =
         match option with
         | Some x-> Ok x
-        | None ->  Error errorMesssage
+        | None ->  Error errorMessage
 
     // -------------------------------------------------------------------------------------- //
 

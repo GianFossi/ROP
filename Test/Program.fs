@@ -68,8 +68,8 @@ let returnsCreationTests =
             | _ -> failtest "Expected Success"
         }
 
-        test "warnmany wraps value in Success with multiple warnings" {
-            let r = Returns.warnmany ["w1";"w2"] 7
+        test "warnMany wraps value in Success with multiple warnings" {
+            let r = Returns.warnMany ["w1";"w2"] 7
             match r with
             | Success (v, msgs) ->
                 Expect.equal v 7 "value should match"
@@ -83,8 +83,8 @@ let returnsCreationTests =
             Expect.equal (failureMessages r) ["err"] "should have one error"
         }
 
-        test "failmany wraps multiple messages in Failure" {
-            let r : Returns<int,string> = Returns.failmany ["e1";"e2"]
+        test "failMany wraps multiple messages in Failure" {
+            let r : Returns<int,string> = Returns.failMany ["e1";"e2"]
             Expect.equal (failureMessages r) ["e1";"e2"] "should have two errors"
         }
     ]
@@ -93,12 +93,12 @@ let returnsCreationTests =
 let returnsPredicateTests =
     testList "Returns - Predicates" [
 
-        test "isSucceeded returns true for Success" {
-            Expect.isTrue (Returns.isSucceeded (Returns.ok 1)) "should be succeeded"
+        test "isSuccess returns true for Success" {
+            Expect.isTrue (Returns.isSuccess (Returns.ok 1)) "should be succeeded"
         }
 
-        test "isSucceeded returns false for Failure" {
-            Expect.isFalse (Returns.isSucceeded (Returns.fail "e")) "should not be succeeded"
+        test "isSuccess returns false for Failure" {
+            Expect.isFalse (Returns.isSuccess (Returns.fail "e")) "should not be succeeded"
         }
 
         test "isFailure returns true for Failure" {
@@ -142,7 +142,7 @@ let returnsDefaultTests =
         }
 
         test "defaultWith applies function on Failure" {
-            let r = Returns.defaultWith (fun msgs -> msgs.Length) (Returns.failmany ["a";"b"])
+            let r = Returns.defaultWith (fun msgs -> msgs.Length) (Returns.failMany ["a";"b"])
             Expect.equal r 2 "should apply compensation function"
         }
     ]
@@ -307,17 +307,17 @@ let returnsEitherTests =
         }
 
         test "either applies fFailure on Failure" {
-            let r = Returns.either (fun _ -> -1) (fun msgs -> msgs.Length) (Returns.failmany ["a";"b"])
+            let r = Returns.either (fun _ -> -1) (fun msgs -> msgs.Length) (Returns.failMany ["a";"b"])
             Expect.equal r 2 "should apply fFailure"
         }
     ]
 
-/// <summary>Test suite: Returns - jointMessages / jointMessage.</summary>
+/// <summary>Test suite: Returns - appendMessages / appendMessage.</summary>
 let returnsJointMessagesTests =
-    testList "Returns - jointMessages / jointMessage" [
+    testList "Returns - appendMessages / appendMessage" [
 
-        test "jointMessages appends to Success warnings" {
-            let r = Returns.ok 1 |> Returns.jointMessages ["w1";"w2"]
+        test "appendMessages appends to Success warnings" {
+            let r = Returns.ok 1 |> Returns.appendMessages ["w1";"w2"]
             match r with
             | Success (v, msgs) ->
                 Expect.equal v 1 "value unchanged"
@@ -325,13 +325,13 @@ let returnsJointMessagesTests =
             | _ -> failtest "Expected Success"
         }
 
-        test "jointMessages appends to Failure errors" {
-            let r = Returns.fail "e1" |> Returns.jointMessages ["e2"]
+        test "appendMessages appends to Failure errors" {
+            let r = Returns.fail "e1" |> Returns.appendMessages ["e2"]
             Expect.equal (failureMessages r) ["e1";"e2"] "errors appended"
         }
 
-        test "jointMessage appends single message" {
-            let r = Returns.ok 1 |> Returns.jointMessage "w"
+        test "appendMessage appends single message" {
+            let r = Returns.ok 1 |> Returns.appendMessage "w"
             match r with
             | Success (_, msgs) -> Expect.equal msgs ["w"] "single warning appended"
             | _ -> failtest "Expected Success"
@@ -367,7 +367,7 @@ let returnsBindTests =
             match r with
             | Success (v, msgs) ->
                 Expect.equal v 4 "value should be 4"
-                // bind uses jointMessages which appends prior warnings after the new ones: ["w2"] @ ["w1"]
+                // bind uses appendMessages which appends prior warnings after the new ones: ["w2"] @ ["w1"]
                 Expect.equal msgs ["w2";"w1"] "both warnings present"
             | _ -> failtest "Expected Success"
         }
@@ -746,7 +746,7 @@ let returnsToStringTests =
     testList "Returns - ToString" [
 
         test "ToString does not throw on null messages" {
-            let r : Returns<int,string> = Returns.failmany [ "e1"; null; "e3" ]
+            let r : Returns<int,string> = Returns.failMany [ "e1"; null; "e3" ]
             Expect.equal (r.ToString()) "Failure: e1; ; e3" "null rendered as empty"
             let w : Returns<int,string> = Success (1, [ null ])
             Expect.stringStarts (w.ToString()) "Success: 1" "no exception on a null warning"
@@ -2066,7 +2066,7 @@ let returnsPlainResultTests =
         }
 
         test "toPlainResult keeps every error" {
-            let r : Returns<int,string> = Returns.failmany ["e1"; "e2"]
+            let r : Returns<int,string> = Returns.failMany ["e1"; "e2"]
             Expect.equal (Returns.toPlainResult r) (Result.Error ["e1"; "e2"]) "all errors kept"
         }
 
@@ -2081,29 +2081,29 @@ let returnsAggregationTests =
     testList "Returns - dedupeWarnings / summariseWarnings" [
 
         test "dedupeWarnings removes duplicates, preserving first-occurrence order" {
-            let r = Returns.warnmany ["b"; "a"; "b"; "c"; "a"; "b"] 1 |> Returns.dedupeWarnings
+            let r = Returns.warnMany ["b"; "a"; "b"; "c"; "a"; "b"] 1 |> Returns.dedupeWarnings
             Expect.equal r (Success (1, ["b"; "a"; "c"])) "order of first occurrences kept"
         }
 
         test "dedupeWarnings leaves a Failure unchanged, duplicates included" {
-            let r : Returns<int,string> = Returns.failmany ["e"; "e"] |> Returns.dedupeWarnings
+            let r : Returns<int,string> = Returns.failMany ["e"; "e"] |> Returns.dedupeWarnings
             Expect.equal r (Failure ["e"; "e"]) "errors untouched"
         }
 
         test "summariseWarnings counts warnings per key, keeping the first warning of each key" {
             let r =
-                Returns.warnmany [ ("range", 1); ("range", 2); ("mesh", 3); ("range", 4) ] 0
+                Returns.warnMany [ ("range", 1); ("range", 2); ("mesh", 3); ("range", 4) ] 0
                 |> Returns.summariseWarnings fst
             Expect.equal r (Success (0, [ (("range", 1), 3); (("mesh", 3), 1) ])) "grouped by key with counts"
         }
 
         test "summariseWarnings tolerates keys that are null at runtime (unit, None)" {
-            let r = Returns.warnmany ["a"; "b"] 0 |> Returns.summariseWarnings (fun _ -> ())
+            let r = Returns.warnMany ["a"; "b"] 0 |> Returns.summariseWarnings (fun _ -> ())
             Expect.equal r (Success (0, [ ("a", 2) ])) "single group"
         }
 
         test "summariseWarnings pairs each error of a Failure with 1" {
-            let r : Returns<int,string * int> = Returns.failmany ["e"; "e"] |> Returns.summariseWarnings id
+            let r : Returns<int,string * int> = Returns.failMany ["e"; "e"] |> Returns.summariseWarnings id
             Expect.equal r (Failure [ ("e", 1); ("e", 1) ]) "errors not collapsed"
         }
     ]
@@ -2115,7 +2115,7 @@ let returnsWithContextTests =
         let inContext (ctx: string) (m: string) = $"{ctx} > {m}"
 
         test "withContextBy annotates every error" {
-            let r : Returns<int,string> = Returns.failmany ["e1"; "e2"] |> Returns.withContextBy inContext "load"
+            let r : Returns<int,string> = Returns.failMany ["e1"; "e2"] |> Returns.withContextBy inContext "load"
             Expect.equal r (Failure ["load > e1"; "load > e2"]) "all errors annotated"
         }
 
@@ -2191,13 +2191,13 @@ let testingModuleTests =
         }
 
         test "getOrFail renders every error message on Failure" {
-            let msg = messageOf (fun () -> Testing.getOrFail (Returns.failmany ["first"; "second"; "third"] : Returns<int,string>))
+            let msg = messageOf (fun () -> Testing.getOrFail (Returns.failMany ["first"; "second"; "third"] : Returns<int,string>))
             for part in ["3 error(s)"; "[1] first"; "[2] second"; "[3] third"] do
                 Expect.stringContains msg part $"message contains {part}"
         }
 
         test "getWithWarnings returns the value and warnings" {
-            Expect.equal (Testing.getWithWarnings (Returns.warnmany ["a"; "b"] 3)) (3, ["a"; "b"]) "value and warnings"
+            Expect.equal (Testing.getWithWarnings (Returns.warnMany ["a"; "b"] 3)) (3, ["a"; "b"]) "value and warnings"
         }
 
         test "getWithWarnings throws on Failure" {
@@ -2206,18 +2206,18 @@ let testingModuleTests =
         }
 
         test "expectFailure returns the errors, and throws on Success" {
-            Expect.equal (Testing.expectFailure (Returns.failmany ["e1"; "e2"] : Returns<int,string>)) ["e1"; "e2"] "errors"
+            Expect.equal (Testing.expectFailure (Returns.failMany ["e1"; "e2"] : Returns<int,string>)) ["e1"; "e2"] "errors"
             let msg = messageOf (fun () -> Testing.expectFailure (Returns.warn "w" 42))
             Expect.stringContains msg "42" "value rendered"
             Expect.stringContains msg "[1] w" "warning rendered"
         }
 
         test "expectFailureMatching passes when any error matches" {
-            Testing.expectFailureMatching ((=) "e2") (Returns.failmany ["e1"; "e2"] : Returns<int,string>)
+            Testing.expectFailureMatching ((=) "e2") (Returns.failMany ["e1"; "e2"] : Returns<int,string>)
         }
 
         test "expectFailureMatching throws when no error matches, rendering all of them" {
-            let msg = messageOf (fun () -> Testing.expectFailureMatching ((=) "zzz") (Returns.failmany ["e1"; "e2"] : Returns<int,string>))
+            let msg = messageOf (fun () -> Testing.expectFailureMatching ((=) "zzz") (Returns.failMany ["e1"; "e2"] : Returns<int,string>))
             Expect.stringContains msg "[1] e1" "first error rendered"
             Expect.stringContains msg "[2] e2" "second error rendered"
         }
@@ -2227,8 +2227,8 @@ let testingModuleTests =
         }
 
         test "expectWarningMatching returns the value when a warning matches, and throws otherwise" {
-            Expect.equal (Testing.expectWarningMatching ((=) "b") (Returns.warnmany ["a"; "b"] 7)) 7 "value"
-            messageOf (fun () -> Testing.expectWarningMatching ((=) "z") (Returns.warnmany ["a"; "b"] 7)) |> ignore
+            Expect.equal (Testing.expectWarningMatching ((=) "b") (Returns.warnMany ["a"; "b"] 7)) 7 "value"
+            messageOf (fun () -> Testing.expectWarningMatching ((=) "z") (Returns.warnMany ["a"; "b"] 7)) |> ignore
             messageOf (fun () -> Testing.expectWarningMatching (fun _ -> true) (Returns.fail "e" : Returns<int,string>)) |> ignore
         }
 
@@ -2306,7 +2306,7 @@ let returnsRecoverTests =
         }
 
         test "recover receives the error messages list" {
-            let r = Returns.failmany ["e1";"e2"] |> Returns.recover (fun errs -> Returns.ok (List.length errs))
+            let r = Returns.failMany ["e1";"e2"] |> Returns.recover (fun errs -> Returns.ok (List.length errs))
             Expect.equal (successValue r) 2 "error count used as recovered value"
         }
 
@@ -2917,16 +2917,16 @@ module Ported =
 /// combinator must return exactly what its previous version returned, on every combination of inputs.
 module Reference =
 
-    // bind / jointMessages as they were before commit 019d2f0 (through `either` with local lambdas).
-    /// <summary>Reference copy of the earlier jointMessages.</summary>
-    let jointMessages (messages: 'm list) (returns: Returns<'s,'m>) =
+    // bind / appendMessages as they were before commit 019d2f0 (through `either` with local lambdas).
+    /// <summary>Reference copy of the earlier appendMessages.</summary>
+    let appendMessages (messages: 'm list) (returns: Returns<'s,'m>) =
         let fSuccess (x, msgs) = Success (x, msgs @ messages)
         let fFailure errs = Failure (errs @ messages)
         Returns.either fSuccess fFailure returns
 
     /// <summary>Reference copy of the earlier bind.</summary>
     let bind (f: 'a -> Returns<'b,'m>) (returns: Returns<'a,'m>) =
-        let fSuccess (s, msgs) = f s |> jointMessages msgs
+        let fSuccess (s, msgs) = f s |> appendMessages msgs
         let fFailure msgs = Failure msgs
         Returns.either fSuccess fFailure returns
 
@@ -3031,7 +3031,7 @@ let returnsFoldStepsTests =
             let visited = ResizeArray()
             let step s x =
                 visited.Add x
-                if x = 3 then Returns.failmany [ "e3a"; "e3b" ] else Returns.warn $"w{x}" (s + x)
+                if x = 3 then Returns.failMany [ "e3a"; "e3b" ] else Returns.warn $"w{x}" (s + x)
             Expect.equal (Returns.foldSteps step 0 [ 1; 2; 3; 4 ]) (Failure [ "w1"; "w2"; "e3a"; "e3b" ]) "warnings, then errors"
             Expect.equal (List.ofSeq visited) [ 1; 2; 3 ] "item 4 never visited"
         }
@@ -3095,7 +3095,7 @@ let returnsSingleValueTests =
 
         test "count is 1 for any Success and 0 for any Failure" {
             Expect.equal (Returns.warn "w" 1 |> Returns.count) 1 "Success with warning"
-            Expect.equal (Returns.failmany ["a";"b"] |> Returns.count) 0 "Failure"
+            Expect.equal (Returns.failMany ["a";"b"] |> Returns.count) 0 "Failure"
             Expect.equal (Failure [] |> Returns.count) 0 "empty Failure"
         }
 
@@ -3284,10 +3284,10 @@ let performanceEquivalenceTests =
                                          (Reference.map4 (fun x y z w -> x + y + z + w) a b c d) $"map4 {a} {b} {c} {d}"
         }
 
-        test "jointMessages matches the previous implementation on every shape and message list" {
+        test "appendMessages matches the previous implementation on every shape and message list" {
             for a in shapes "a" 1 do
                 for extra in [ []; [ "x1" ]; [ "x1"; "x2" ] ] do
-                    Expect.equal (Returns.jointMessages extra a) (Reference.jointMessages extra a) $"jointMessages {extra} {a}"
+                    Expect.equal (Returns.appendMessages extra a) (Reference.appendMessages extra a) $"appendMessages {extra} {a}"
         }
 
         test "bind / >>= / compose / let! match the previous bind on every combination of two steps" {

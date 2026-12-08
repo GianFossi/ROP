@@ -50,11 +50,11 @@ Returns.ok<int,string> value // Success (10, [])
 
 Returns.warn<int,string> ( msg value ) value // Success (10, ["Warning! The specified value is 10"])
 
-Returns.warnmany<int,string> ( msgs value ) value // Success (10, ["Warning! The specified value is 10"; "I have added another warning!"])
+Returns.warnMany<int,string> ( msgs value ) value // Success (10, ["Warning! The specified value is 10"; "I have added another warning!"])
 
 Returns.fail<int,string> "Error!" // Failure ["Error!"]
 
-Returns.failmany<int,string> errs // Failure ["Error1!"; "Error2!"; "Error3!"]
+Returns.failMany<int,string> errs // Failure ["Error1!"; "Error2!"; "Error3!"]
 
 // ------------------------------------------------------------------------------------------------------ //
 
