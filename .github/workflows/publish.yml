@@ -92,17 +92,10 @@ jobs:
         with:
           user: ${{ secrets.NUGET_USER }} # your nuget.org profile/username, NOT your email address
 
+      # This push also sends the .snupkg (SourceLink symbols) lying next to the .nupkg: no separate step is needed.
       - name: Push to NuGet.org
         run: >
           dotnet nuget push nupkgs/*.nupkg
-          --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
-          --source https://api.nuget.org/v3/index.json
-          --skip-duplicate
-
-      # The symbols package (SourceLink) goes to the nuget.org symbol server; the .nupkg above must be pushed first.
-      - name: Push symbols (.snupkg) to NuGet.org
-        run: >
-          dotnet nuget push nupkgs/*.snupkg
           --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
           --source https://api.nuget.org/v3/index.json
           --skip-duplicate
