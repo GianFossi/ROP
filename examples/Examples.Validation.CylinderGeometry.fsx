@@ -2,7 +2,7 @@
 // ****************************************************************************************************** //
 // Author:   G.L. Anfossi (Gian-Luca Anfossi).
 // Date:     02/12/2021
-// Purpose:  Experiment with the validation DSL on a cylinder geometry.
+// Purpose:  Example of the validation DSL on a cylinder geometry.
 //
 // REVISIONS:
 //
@@ -10,15 +10,17 @@
 // 15/12/2021: General update.
 // 08/12/2026: Standard file header and code comments.
 // 08/12/2026: Load the files required by Validation.fs.
+// 08/12/2026: Renamed from Script6.fsx according to its content.
+// 08/12/2026: Moved to examples/, library folder renamed to src/.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
 // ------------------------------------------------------------------------------------------------------ //
 
 // Validation.fs uses Returns and ReturnsTask, which must be loaded before it.
-#load "Returns.fs"
-#load "Returns.Task.fs"
-#load "Validation.fs"
+#load "../src/Returns.fs"
+#load "../src/Returns.Task.fs"
+#load "../src/Validation.fs"
 
 // ------------------------------------------------------------------------------------------------------ //
 

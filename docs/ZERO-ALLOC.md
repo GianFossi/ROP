@@ -1,14 +1,18 @@
 # Zero-allocation paths and `Returns`
 
-**Decision (v1.1.0):** there is no `[<Struct>]` variant of `Returns`. Code that must not allocate per evaluation does not use ROP. It uses plain struct values and a bit-flag diagnostics set, and converts to `Returns` **once**, at a documented boundary. This note explains why, and where that boundary sits.
+**Decision (v1.1.0, still valid in v1.3.0):** there is no `[<Struct>]` variant of `Returns`. Code that must not allocate per evaluation does not use ROP. It uses plain struct values and a bit-flag diagnostics set, and converts to `Returns` **once**, at a documented boundary. This note explains why, and where that boundary sits.
 
 ## What `Returns` actually costs
 
 Measured with [`Bench/AllocProbe`](../Bench/AllocProbe/Program.fs): bytes allocated per call and time per call, averaged over 5M calls (100k for the 100-element collections) after warm-up. To reproduce, run `dotnet run -c Release --project Bench/AllocProbe --framework net8.0` (or `net10.0`). Pass a scenario-name fragment as an argument to run a single scenario.
 
+The v1.1.0 byte figures below were **measured again on v1.3.0** (December 2026, .NET SDK 10.0.201, net8.0 and net10.0) and are unchanged. The time table has not been replaced: single-run timings vary too much between machines and runs to compare.
+
+For statistically sound timings use the BenchmarkDotNet suite, [`Bench/Benchmarks`](../Bench/Benchmarks/Program.fs).
+
 ### Memory, bytes per call
 
-| Scenario | v1.0.2 net8.0 | v1.0.2 net10.0 | v1.1.0 net8.0 | v1.1.0 net10.0 |
+| Scenario | v1.0.2 net8.0 | v1.0.2 net10.0 | v1.1.0–1.3.0 net8.0 | v1.1.0–1.3.0 net10.0 |
 | --- | ---: | ---: | ---: | ---: |
 | Plain `float` arithmetic (baseline) | 0 | 0 | 0 | 0 |
 | `Returns.ok x` | 32 | 32 | 32 | 32 |
@@ -83,6 +87,31 @@ Every rewrite below keeps the semantics exactly: same values, same warnings and 
 **Stack safety.** `traverseList`, `traverseListFailFast`, `traverseArray`, `sequenceList`, `fold`, `partition`, `validateAll`, a 1M-step `>>=` chain, a 1M-iteration `for` loop in `returns { }`, and `eachItemWith` over 1M items all complete without deep recursion. The load tests cover several of these.
 
 What remains is inherent. Each step's own `Success` costs 32 B. The partial-application closures of `f <!> a <*> b <*> c` are built into curried applicative style; use `map3` or `and!` when that matters. Warnings are lists. None of this can be removed without a different type, and the next section explains why that isn't worth it.
+
+## Keeping the figures honest
+
+The [benchmark workflow](../.github/workflows/benchmarks.yml) runs weekly and on demand. [`Bench/CheckAllocations.fsx`](../Bench/CheckAllocations.fsx) compares the bytes allocated by each benchmark with the committed baseline (`Bench/allocations-net8.0.json`, `allocations-net10.0.json`) and fails the run on an increase beyond both 10% and 16 B. Only allocations are checked, because they are practically deterministic. After an intended change:
+
+```bash
+dotnet run -c Release --project Bench/Benchmarks --framework net8.0 -- --filter "*" --exporters json
+dotnet fsi Bench/CheckAllocations.fsx BenchmarkDotNet.Artifacts/results Bench/allocations-net8.0.json --update
+```
+
+### Tried and rejected: collecting traversal warnings differently
+
+Two ways of reducing the allocations of `traverseList` when items carry warnings were measured on 10,000 items (net8.0, BenchmarkDotNet short job, so timings are rough):
+
+| Version | With warnings | With 10% failures |
+| --- | --- | --- |
+| Current code | 1,602 KB, 771 µs | 437 KB |
+| One array slot per item | 1,367 KB, 638 µs | 484 KB (worse) |
+| Growable buffer (`ResizeArray`) | 1,545 KB, 1,787 µs (much slower) | 422 KB |
+
+Neither improved one case without hurting another, so the code was left as it is. `bind` and `&&&` already return their input unchanged when there is nothing to append. A real gain needs a different message collection, planned for 2.0.
+
+## Asynchronous and parallel code (v1.3.0)
+
+`ReturnsParallel`, `ReturnsTask` and `returnsTask { }` belong to the **edge** layer described below, never to a kernel: besides the `Returns` of each item they allocate tasks, delegates and, for the bounded-parallel traversals, a semaphore and (for the cancellable engine) one linked `CancellationTokenSource` per item. Their allocations are not measured by the probe. To parallelise numerical work, split it into chunks, run the allocation-free kernel inside each chunk, and build one `Returns` per chunk.
 
 ## Is a struct variant viable?
 

@@ -20,8 +20,8 @@ ROP_PERF_SKIP=1 dotnet run --project Test/Test.fsproj --framework net8.0
 dotnet run --project Test/Test.fsproj --framework net8.0 -- --filter "Returns - bind"
 
 # Publish the release DLL (optimized Release build, output to ./publish/<tfm>)
-dotnet publish ROP/ROP.fsproj --configuration Release --framework net8.0 --output ./publish/net8.0
-dotnet publish ROP/ROP.fsproj --configuration Release --framework net10.0 --output ./publish/net10.0
+dotnet publish src/ROP.fsproj --configuration Release --framework net8.0 --output ./publish/net8.0
+dotnet publish src/ROP.fsproj --configuration Release --framework net10.0 --output ./publish/net10.0
 
 # Benchmarks (BenchmarkDotNet, not in ROP.sln; --job short for a quick run)
 dotnet run -c Release --project Bench/Benchmarks --framework net8.0 -- --filter "*"
@@ -29,9 +29,15 @@ dotnet run -c Release --project Bench/Benchmarks --framework net8.0 -- --filter 
 
 The library and test project multi-target `net8.0` (LTS) and `net10.0`, so commands that build for both (`dotnet build`) don't need `--framework`, but `dotnet run` and `dotnet publish` are ambiguous across multiple target frameworks and require `--framework net8.0` or `--framework net10.0` to pick one. `LangVersion` is pinned per target framework in the `.fsproj` files (`8.0` for `net8.0`, `10.0` for `net10.0`) so each build only uses language features available at that framework's release.
 
-**Releasing:** `ROP/ROP.fsproj` has `EnablePackageValidation` with `PackageValidationBaselineVersion` (the last released version). `dotnet pack` (also in CI) fails on a breaking public-API change; after publishing a release, raise the baseline to it. Warnings are errors when `CI=true` or on GitHub Actions.
+**Releasing:** `src/ROP.fsproj` has `EnablePackageValidation` with `PackageValidationBaselineVersion` (the last released version). `dotnet pack` (also in CI) fails on a breaking public-API change; after publishing a release, raise the baseline to it. Warnings are errors when `CI=true` or on GitHub Actions.
 
 **Allocation gate:** `.github/workflows/benchmarks.yml` compares allocations with `Bench/allocations-<tfm>.json` via `Bench/CheckAllocations.fsx`. After an intended change, run the benchmarks with `--exporters json` and then the script with `--update`.
+
+**Warnings:** XML documentation warnings (3390) are enabled in the library, test and benchmark projects and are errors on CI. CI also runs every `.fsx` with `dotnet fsi --warnon:3390 --warnaserror+`.
+
+**Layout:** the library is in `src/`, the example scripts in `examples/`, tests in `Test/`, benchmarks in `Bench/`.
+
+**Manual:** `docs/MANUAL.md` is the user manual; every `fsharp` block in it must be a self-contained script (checked by `dotnet fsi docs/CheckManual.fsx` after a Debug build of `src/`).
 
 ## Architecture
 
@@ -39,7 +45,7 @@ An F# library (multi-targets .NET 8 LTS and .NET 10) implementing Railway-Orient
 
 ### Core Type
 
-`Returns<'TSuccess, 'TMessage>` (defined in `ROP/Returns.fs`) has two states:
+`Returns<'TSuccess, 'TMessage>` (defined in `src/Returns.fs`) has two states:
 
 ```fsharp
 | Success of 'TSuccess * 'TMessage list   // value + zero-or-more warnings

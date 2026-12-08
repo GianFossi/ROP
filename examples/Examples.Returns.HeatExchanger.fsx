@@ -10,6 +10,7 @@
 // 08/07/2026: Script errors resolved.
 // 08/12/2026: Standard file header and code comments.
 // 08/12/2026: Load Returns.Task.fs, required by Validation.fs.
+// 08/12/2026: Moved to examples/, library folder renamed to src/.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -35,10 +36,10 @@
 //   M.  Full integrated pipeline
 // ====================================================================================================== //
 
-#load "Returns.fs"
+#load "../src/Returns.fs"
 // Validation.fs uses ReturnsTask, so Returns.Task.fs must be loaded before it.
-#load "Returns.Task.fs"
-#load "Validation.fs"
+#load "../src/Returns.Task.fs"
+#load "../src/Validation.fs"
 
 open System
 open ROP

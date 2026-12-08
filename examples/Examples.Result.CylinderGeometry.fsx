@@ -2,7 +2,7 @@
 // ****************************************************************************************************** //
 // Author:   G.L. Anfossi (Gian-Luca Anfossi).
 // Date:     02/12/2021
-// Purpose:  Experiment with the result { } builder on a cylinder geometry.
+// Purpose:  Example of the result { } builder on a cylinder geometry.
 //
 // REVISIONS:
 //
@@ -11,12 +11,14 @@
 // 27/05/2026: Bug fixes in the Result extensions.
 // 08/12/2026: Standard file header and code comments.
 // 08/12/2026: Fixed the Check module path and the inverted dimension checks.
+// 08/12/2026: Renamed from Script7.fsx according to its content.
+// 08/12/2026: Moved to examples/, library folder renamed to src/.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
 // ------------------------------------------------------------------------------------------------------ //
 
-#load "Result.Extension.fs"
+#load "../src/Result.Extension.fs"
 
 // ------------------------------------------------------------------------------------------------------ //
 

@@ -71,15 +71,6 @@
     </None>
     <None Include="Validate %28OBSOLETE%29.fs" />
     <Compile Include="Validation.fs" />
-    <None Include="Example.Result.fsx" />
-    <None Include="Examples.Returns.General.fsx" />
-    <None Include="Examples.Returns.Validation.Series.fsx" />
-    <None Include="Examples.Returns.Validation.Parallel.1.fsx" />
-    <None Include="Examples.Returns.Validation.Parallel.2.fsx" />
-    <None Include="Script5.fsx" />
-    <None Include="Script6.fsx" />
-    <None Include="Script7.fsx" />
-    <None Include="Examples.Returns.HeatExchanger.fsx" />
   </ItemGroup>
 
   <!-- FSharp.Core floor: net8.0 (LTS) consumers only need FSharp.Core 8; net10.0 uses the 10.x that ships with its SDK.

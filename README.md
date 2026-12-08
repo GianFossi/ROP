@@ -18,6 +18,8 @@ This README is also the **user manual**:
 - **Part II** is for people working on it.
 - **Part III** covers the roadmap, the changelog and the license.
 
+New to the library? Start with the **[user manual](https://github.com/GianFossi/ROP/blob/master/docs/MANUAL.md)**.
+
 ## Contents
 
 **Part I: Using the library**
@@ -834,7 +836,7 @@ Things to notice:
 - **Warning order:** in the second case the warnings come out newest first, because `let!`/`>>=` put each later step's warnings in front.
 - **Calculation errors:** a temperature cross is a failure of the calculation itself, found only after the inputs have been accepted, so it stops the sequential part.
 
-A longer version, with layered and remapped error messages, is in [`ROP/Examples.Returns.HeatExchanger.fsx`](https://github.com/GianFossi/ROP/blob/master/ROP/Examples.Returns.HeatExchanger.fsx).
+A longer version, with layered and remapped error messages, is in [`examples/Examples.Returns.HeatExchanger.fsx`](https://github.com/GianFossi/ROP/blob/master/examples/Examples.Returns.HeatExchanger.fsx).
 
 ## 7. Pitfalls
 
@@ -981,9 +983,10 @@ ROP/
 ├── README.md
 ├── CLAUDE.md
 ├── .github/workflows/
-│   ├── ci.yml                 # build + test + upload DLL artifact on every push/PR
-│   └── publish.yml            # pack + publish to NuGet.org + GitHub Release on a `v*` tag
-├── ROP/
+│   ├── ci.yml                 # build, scripts check, API check, tests, DLL artifact on every push/PR
+│   ├── publish.yml            # pack + publish to NuGet.org + GitHub Release on a `v*` tag
+│   └── benchmarks.yml         # weekly / on-demand benchmarks with the allocation gate
+├── src/                       # the library
 │   ├── ROP.fsproj
 │   ├── Returns.fs             # core type + operators + `returns { }` CE builder
 │   ├── Returns.Parallel.fs    # `ReturnsParallel`: CPU-bound parallel traversals
@@ -992,39 +995,48 @@ ROP/
 │   ├── Validation.fs          # record/property validator DSL
 │   ├── Result.Extension.fs    # standalone Result<'T,'Error> helpers
 │   ├── Choice.Extension.fs    # standalone Choice<'T,'U> helpers
-│   ├── Option.Extension.fs    # standalone option<'T> helpers
+│   └── Option.Extension.fs    # standalone option<'T> helpers
+├── examples/                  # runnable scripts (`dotnet fsi examples/<name>.fsx`), checked by CI
 │   ├── Example.Result.fsx
+│   ├── Examples.Result.CylinderGeometry.fsx
 │   ├── Examples.Returns.General.fsx
+│   ├── Examples.Returns.HeatExchanger.fsx
+│   ├── Examples.Returns.RecordPipeline.fsx    # needs a Debug build of src/
 │   ├── Examples.Returns.Validation.Series.fsx
 │   ├── Examples.Returns.Validation.Parallel.1.fsx
 │   ├── Examples.Returns.Validation.Parallel.2.fsx
-│   └── Examples.Returns.HeatExchanger.fsx
+│   └── Examples.Validation.CylinderGeometry.fsx
 ├── docs/
+│   ├── MANUAL.md              # user manual, organised by problem
+│   ├── CheckManual.fsx        # runs every F# block of the manual (CI)
 │   └── ZERO-ALLOC.md          # hot paths vs ROP: measured costs and the boundary
 ├── Bench/
 │   ├── AllocProbe/            # allocation probe backing ZERO-ALLOC.md (not in ROP.sln)
-│   └── Benchmarks/            # BenchmarkDotNet suite (not in ROP.sln)
-├── Test/
-│   ├── Test.fsproj
-│   ├── Performance.fs         # load tests with time and memory budgets
-│   └── Program.fs             # Expecto test suite (387 tests)
-└── Setup/
-    └── Setup.vdproj           # legacy Visual Studio Installer project (not part of the build)
+│   ├── Benchmarks/            # BenchmarkDotNet suite (not in ROP.sln)
+│   ├── CheckAllocations.fsx   # allocation regression gate
+│   └── allocations-*.json     # allocation baselines, one per target framework
+└── Test/
+    ├── Test.fsproj
+    ├── Concurrency.fs         # ReturnsParallel and ReturnsTask
+    ├── ValidationAsync.fs     # asynchronous validation DSL
+    ├── Properties.fs          # FsCheck property tests
+    ├── Performance.fs         # load tests with time and memory budgets
+    └── Program.fs             # Expecto test suite and entry point
 ```
 
 ### Technology stack
 
 - **Language**: F#
 - **Runtime**: .NET 8 LTS and .NET 10 (`TargetFrameworks: net8.0;net10.0`; `LangVersion` pinned per framework)
-- **Library project**: `ROP/ROP.fsproj` (NuGet package id `Ganfoss.ROP`)
+- **Library project**: `src/ROP.fsproj` (NuGet package id `Ganfoss.ROP`)
 - **Tests**: Expecto (`Test/Test.fsproj`)
 - **Solution**: `ROP.sln`
 
 ### Where to start reading the code
 
-1. `ROP/Returns.fs` — core type + operators + CE builder
-2. `ROP/Validation.fs` — validator DSL
-3. `ROP/Examples.Returns.General.fsx` — quick mental model
+1. `src/Returns.fs` — core type + operators + CE builder
+2. `src/Validation.fs` — validator DSL
+3. `examples/Examples.Returns.General.fsx` — quick mental model
 4. `Test/Program.fs` — behavior coverage and edge cases
 
 ## 11. Build, run and test
@@ -1048,7 +1060,7 @@ dotnet run --project Test/Test.fsproj --framework net8.0 -- --filter "Returns - 
 
 ### Test organization
 
-Tests are in `Test/Program.fs` and grouped by behavior:
+Tests are in `Test/` (Expecto) and grouped by behavior:
 
 - **`Returns - …`**: one list per combinator group (creation, conversions, `bind`, `apply`, `map`, `&&&`, `fold`, `foldSteps`, `filter`, `recover`, `warnIf*`, traversals, aggregation, context, and more).
 - **`ReturnsBuilder - …`**: `let!`, `and!`, and `for` loops in the computation expression.
@@ -1057,9 +1069,21 @@ Tests are in `Test/Program.fs` and grouped by behavior:
 - **`Testing - assertion helpers`**: `ROP.Testing`.
 - **`Performance rewrites - equivalence with previous implementations`**: every optimized combinator is compared with a verbatim copy of its previous code, over every combination of inputs.
 - **`Integration - …`**: end-to-end scenarios.
+- **`ReturnsParallel`, `ReturnsTask - …`** (`Test/Concurrency.fs`): equivalence with the sequential functions, cancellation, `tryCatch`, `withTimeout` and `retry`.
+- **`Validation … async`** (`Test/ValidationAsync.fs`): the asynchronous DSL against the synchronous one.
+- **`Returns - properties …`** (`Test/Properties.fs`): FsCheck laws and equivalences.
 - **`Performance - intensive usage (time and memory budgets)`**: the load tests, in `Test/Performance.fs`.
 
 The test entry point composes all test lists into a single `All Tests` suite.
+
+### Warnings and example scripts
+
+XML documentation warnings (3390) are enabled in the library, test and benchmark projects, and warnings are errors on CI (`CI=true` reproduces it locally). CI also runs every script in `examples/` with warnings as errors:
+
+```bash
+dotnet build src/ROP.fsproj -c Debug -f net8.0      # needed by Examples.Returns.RecordPipeline.fsx
+dotnet fsi --warnon:3390 --warnaserror+ examples/Examples.Returns.General.fsx
+```
 
 ### Load tests (time and memory budgets)
 
@@ -1125,7 +1149,7 @@ Pushing the tag triggers the workflow, which:
 
 1. Restores, builds (`Release`), and runs the full test suite — the publish is aborted if any test fails.
 2. Extracts the version number from the tag (`v1.2.3` → `1.2.3`).
-3. Runs `dotnet pack ROP/ROP.fsproj -p:PackageVersion=1.2.3` to produce the `.nupkg`.
+3. Runs `dotnet pack src/ROP.fsproj -p:PackageVersion=1.2.3` to produce the `.nupkg`.
 4. Trades the job's GitHub OIDC token for a short-lived NuGet API key, then pushes to `https://api.nuget.org/v3/index.json` with `--skip-duplicate`.
 5. Publishes a GitHub Release for the tag with the `.nupkg` and a `ROP-1.2.3-dll.zip` (containing `ROP.dll` + `ROP.xml`) attached.
 
@@ -1141,7 +1165,7 @@ dotnet run --project Test/Test.fsproj --configuration Release --framework net10.
 
 # 2. Pack, specifying the version explicitly (-p:PackageVersion overrides the
 #    <Version> in the .fsproj, which is only the fallback for local packs)
-dotnet pack ROP/ROP.fsproj --configuration Release -p:PackageVersion=1.2.3 --output ./nupkgs
+dotnet pack src/ROP.fsproj --configuration Release -p:PackageVersion=1.2.3 --output ./nupkgs
 
 # 3. Push to NuGet.org with your API key
 dotnet nuget push ./nupkgs/Ganfoss.ROP.1.2.3.nupkg `
@@ -1161,7 +1185,7 @@ Useful while developing the library alongside a consuming project, or on a machi
 From the consuming project:
 
 ```bash
-dotnet add reference ../path/to/ROP/ROP/ROP.fsproj
+dotnet add reference ../path/to/ROP/src/ROP.fsproj
 ```
 
 Changes to the library are picked up on the next build — no packing/publishing step at all.
@@ -1171,7 +1195,7 @@ Changes to the library are picked up on the next build — no packing/publishing
 1. Pack the library into a local folder instead of pushing anywhere:
 
    ```bash
-   dotnet pack ROP/ROP.fsproj --configuration Release -p:PackageVersion=0.0.1-local --output C:\local-nuget-feed
+   dotnet pack src/ROP.fsproj --configuration Release -p:PackageVersion=0.0.1-local --output C:\local-nuget-feed
    ```
 
 2. Register that folder as a NuGet package source (once per machine, or per solution via a `NuGet.Config`):
@@ -1200,7 +1224,7 @@ dotnet nuget push ./nupkgs/Ganfoss.ROP.0.0.1-local.nupkg --source %USERPROFILE%\
 
 ### The README on NuGet
 
-This file is packed into the NuGet package (`PackageReadmeFile` in `ROP/ROP.fsproj`), so nuget.org shows it on the package page. Keep it self-contained:
+This file is packed into the NuGet package (`PackageReadmeFile` in `src/ROP.fsproj`), so nuget.org shows it on the package page. Keep it self-contained:
 - **Links:** link to repository files with absolute `https://github.com/GianFossi/ROP/blob/master/...` URLs, because relative paths do not resolve on nuget.org.
 - **Markup:** use no raw HTML.
 - **Images:** only images from hosts nuget.org trusts, such as `img.shields.io` and `github.com` badges.
@@ -1219,7 +1243,7 @@ This file is packed into the NuGet package (`PackageReadmeFile` in `ROP/ROP.fspr
 - [x] **SourceLink and a symbols package (`.snupkg`):** step into the library while debugging. *Done in 1.3.0.*
 - [x] **Property-based tests (FsCheck):** the functor, monad and applicative laws, and traversal and parallel equivalences (`Test/Properties.fs`). *Done in 1.3.0.* Still open: associativity of `bind` and the full ordering rules in [§3](#where-warnings-and-errors-go), which depend on the planned 2.0 ordering change.
 - [x] **BenchmarkDotNet suite in CI:** `Bench/Benchmarks`, run weekly and on demand by `.github/workflows/benchmarks.yml`, reports kept as artifacts. *Done in 1.3.0.*
-- [ ] **Repository clean-up:** remove or move the obsolete files (`Validate (OBSOLETE).fs`, `Script5–7.fsx`, `Setup/Setup.vdproj`) and refresh the `.fsx` examples.
+- [ ] **Repository clean-up:** remove or move the obsolete files (`src/Validate (OBSOLETE).fs`; the old installer project `Setup/` has been removed). The `.fsx` examples were renamed, moved to `examples/` and are now checked by CI.
 
 ### Version 2.0 (breaking changes, planned together)
 
@@ -1243,6 +1267,13 @@ This file is packed into the NuGet package (`PackageReadmeFile` in `ROP/ROP.fspr
 Contributions and discussion: <https://github.com/GianFossi/ROP/issues>.
 
 ## 14. Changelog
+
+### Unreleased (repository only, no change to the public API)
+
+- The library folder is now `src/`; the example scripts are in `examples/`, with names describing their content. Three scripts that no longer ran were fixed.
+- Standard file headers and completed XML documentation; documentation warnings are checked by CI.
+- A [user manual](https://github.com/GianFossi/ROP/blob/master/docs/MANUAL.md) whose examples are executed by CI.
+- The unused Visual Studio installer project (`Setup/`) has been removed.
 
 ### 1.3.0
 

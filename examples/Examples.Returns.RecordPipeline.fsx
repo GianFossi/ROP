@@ -10,20 +10,22 @@
 // 15/12/2021: General update.
 // 08/07/2026: Script errors resolved.
 // 08/12/2026: Standard file header and code comments.
+// 08/12/2026: Renamed from Script5.fsx according to its content.
+// 08/12/2026: Moved to examples/, library folder renamed to src/.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
 // ------------------------------------------------------------------------------------------------------ //
 
-// Relative paths in #r resolve against this script's own directory (ROP/), not the process's
+// Relative paths in #r resolve against this script's own directory (examples/), not the process's
 // working directory, so this keeps working regardless of where the repo is cloned. It does NOT
 // self-update across a Debug/Release or TargetFramework change though -- #r only accepts a static
 // literal path (no __SOURCE_DIRECTORY__ concatenation, no runtime-computed path), so if you build
 // Release instead, or the project ever retargets off net8.0, update this literal to match.
 // Also note: this references the DLL as of your LAST `dotnet build` -- rebuild first, or edits to
-// ROP/*.fs won't be reflected here. If you'd rather always run against current source with no
-// build step at all, replace this line with `#load "Returns.fs"` (as the other example scripts do).
-#r "bin/Debug/net8.0/ROP.dll"
+// src/*.fs won't be reflected here. If you'd rather always run against current source with no
+// build step at all, replace this line with `#load "../src/Returns.fs"` (as the other example scripts do).
+#r "../src/bin/Debug/net8.0/ROP.dll"
 
 // ------------------------------------------------------------------------------------------------------ //
 

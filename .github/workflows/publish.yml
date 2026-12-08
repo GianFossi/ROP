@@ -51,7 +51,7 @@ jobs:
 
       - name: Pack NuGet package
         run: >
-          dotnet pack ROP/ROP.fsproj
+          dotnet pack src/ROP.fsproj
           --configuration Release
           --no-build
           -p:PackageVersion=${{ steps.version.outputs.VERSION }}
@@ -68,7 +68,7 @@ jobs:
 
       - name: Publish DLL (Release, net8.0)
         run: >
-          dotnet publish ROP/ROP.fsproj
+          dotnet publish src/ROP.fsproj
           --configuration Release
           --no-build
           --framework net8.0
@@ -76,7 +76,7 @@ jobs:
 
       - name: Publish DLL (Release, net10.0)
         run: >
-          dotnet publish ROP/ROP.fsproj
+          dotnet publish src/ROP.fsproj
           --configuration Release
           --no-build
           --framework net10.0

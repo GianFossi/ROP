@@ -23,7 +23,7 @@
             "command": "dotnet",
             "args": [
                 "pack",
-                "${workspaceFolder}/ROP/ROP.fsproj",
+                "${workspaceFolder}/src/ROP.fsproj",
                 "--configuration",
                 "Release",
                 "--output",
@@ -38,7 +38,7 @@
             "command": "dotnet",
             "args": [
                 "publish",
-                "${workspaceFolder}/ROP/ROP.fsproj",
+                "${workspaceFolder}/src/ROP.fsproj",
                 "--configuration",
                 "Release",
                 "--framework",
@@ -55,7 +55,7 @@
             "command": "dotnet",
             "args": [
                 "publish",
-                "${workspaceFolder}/ROP/ROP.fsproj",
+                "${workspaceFolder}/src/ROP.fsproj",
                 "--configuration",
                 "Release",
                 "--framework",

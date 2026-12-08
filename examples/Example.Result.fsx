@@ -9,8 +9,9 @@
 // 02/12/2021: Project files added to the repository.
 // 15/12/2021: General update.
 // 08/12/2026: Standard file header and code comments.
+// 08/12/2026: Moved to examples/, library folder renamed to src/.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
-#load "Result.Extension.fs"
+#load "../src/Result.Extension.fs"
 

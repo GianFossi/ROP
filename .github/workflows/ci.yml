@@ -37,9 +37,31 @@ jobs:
         run: dotnet build ROP.sln --configuration Release --no-restore
 
       # Packs the library on every push and PR: with EnablePackageValidation this fails the build when the public API
-      # breaks compatibility with the last release (baseline in ROP/ROP.fsproj), and the build already treats warnings as errors.
+      # breaks compatibility with the last release (baseline in src/ROP.fsproj), and the build already treats warnings as errors.
       - name: Pack (API compatibility check against the last release)
-        run: dotnet pack ROP/ROP.fsproj --configuration Release --no-build --output nupkgs-check
+        run: dotnet pack src/ROP.fsproj --configuration Release --no-build --output nupkgs-check
+
+      # The benchmark projects are not part of ROP.sln: build them here so XML documentation and other warnings are caught.
+      - name: Build benchmarks (warnings as errors)
+        run: |
+          dotnet build Bench/Benchmarks --configuration Release
+          dotnet build Bench/AllocProbe --configuration Release
+
+      # Runs every script with warnings (3390 included) as errors, so a broken example cannot go unnoticed.
+      # The Debug build is needed by the script that references bin/Debug/net8.0/ROP.dll.
+      - name: Check scripts (.fsx)
+        run: |
+          dotnet build src/ROP.fsproj --configuration Debug --framework net8.0
+          for script in examples/*.fsx; do
+            echo "== $script"
+            dotnet fsi --warnon:3390 --warnaserror+ "$script" > /tmp/script.log 2>&1 || { cat /tmp/script.log; exit 1; }
+          done
+          # Without arguments the allocation check prints its usage and exits with 2; a compilation error exits with 1.
+          code=0
+          dotnet fsi --warnon:3390 --warnaserror+ Bench/CheckAllocations.fsx || code=$?
+          test "$code" -eq 2
+          # Every F# block of the user manual must run (uses the Debug build above).
+          dotnet fsi --warnon:3390 --warnaserror+ docs/CheckManual.fsx
 
       - name: Run tests (net8.0)
         run: dotnet run --project Test/Test.fsproj --configuration Release --framework net8.0
@@ -49,7 +71,7 @@ jobs:
 
       - name: Publish DLL (Release, net8.0)
         run: >
-          dotnet publish ROP/ROP.fsproj
+          dotnet publish src/ROP.fsproj
           --configuration Release
           --no-build
           --framework net8.0
@@ -57,7 +79,7 @@ jobs:
 
       - name: Publish DLL (Release, net10.0)
         run: >
-          dotnet publish ROP/ROP.fsproj
+          dotnet publish src/ROP.fsproj
           --configuration Release
           --no-build
           --framework net10.0
