@@ -148,7 +148,7 @@ Each combinator follows a precise rule. Every result below was produced by runni
 
 Since 3.0 there is one rule: **messages are in the order they were raised**. In a `Failure` that follows a step with warnings, those warnings come before the errors, so the first message is not necessarily an error.
 
-**How messages are stored (3.0).** `Success (value, warnings)` and `Failure errors` are written and matched as before, with lists. Inside, a `Returns` is `Succeeded` or `Failed` holding a `Messages<'M>` collection that concatenates in constant time, so accumulating in a loop is no longer quadratic. A `Failure` cannot be empty: `Failure []`, `Returns.failMany []` and `Returns.ofResult (Error [])` raise `ArgumentException`.
+**How messages are stored (3.0).** `Success (value, warnings)` and `Failure errors` are written and matched as before, with lists. Inside, a `Returns` is `Succeeded` or `Failed` holding a `Messages<'M>` collection that concatenates in constant time, so accumulating in a loop is no longer quadratic. A `Failure` cannot be empty: `Failure []`, `Returns.failMany []` and `Returns.ofResult (Error [])` raise `ArgumentException`. `Success`/`Failure` are active patterns, so a match may allocate temporary objects; `Succeeded (value, warnings)` / `Failed (first, rest)` match the cases directly, without allocating.
 
 #13-todo-and-future-developments)).
 
@@ -1308,7 +1308,7 @@ Breaking changes:
 - Validators return `Returns<unit, ValidationItem>`; `ValidationState` (`Ok`/`Errors`) and the `toReturns...` functions are removed.
 - Renamed: `isSuccess`, `warnMany`, `failMany`, `appendMessage`, `appendMessages`.
 
-Allocation: accumulating warnings or validation errors costs a few bytes more per message than the former lists.
+Allocation: a pipeline without warnings costs the same as in 2.0, and `map2` and repeated `warnIf` allocate less. One thing costs more: matching `Success`/`Failure` on a result returned by a function the compiler does not inline builds temporary objects (about 56 B per match). In hot paths match the cases `Succeeded`/`Failed`, which allocate nothing.
 
 #### 2.0.0
 

@@ -588,6 +588,7 @@ Every public function and builder operation, generated from the code by [`Genera
 | `append` | `first: Messages<'M>`<br>`second: Messages<'M>`<br>`-> Messages<'M>` | `first`: The earlier messages.<br>`second`: The later messages. | All the messages of `first` followed by those of `second`. | Concatenates two collections in constant time. |
 | `add` | `message: 'M`<br>`messages: Messages<'M>`<br>`-> Messages<'M>` | `message`: The new message.<br>`messages`: The existing messages. | The extended collection. | Adds a message after the existing ones, in constant time. |
 | `toList` | `messages: Messages<'M>`<br>`-> 'M list` | `messages`: The collection. | The messages in order. | The messages as a list. |
+| `prependReversed` | `reversed: 'M list`<br>`messages: Messages<'M>`<br>`-> 'M list` | `reversed`: The messages gathered so far, newest first.<br>`messages`: The messages to add. | The extended list, newest first. | Puts the messages in front of a list that is in reverse order, as used to accumulate in a loop. |
 | `map` | `mapping: ('M -> 'N)`<br>`messages: Messages<'M>`<br>`-> Messages<'N>` | `mapping`: The function.<br>`messages`: The collection. | The converted collection. | Applies a function to every message, in order. |
 
 ### `ReturnsCases`
