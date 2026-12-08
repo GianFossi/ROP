@@ -36,6 +36,7 @@
 //   M.  Full integrated pipeline
 // ====================================================================================================== //
 
+#load "../src/Messages.fs"
 #load "../src/Returns.fs"
 // Validation.fs uses ReturnsTask, so Returns.Task.fs must be loaded before it.
 #load "../src/Returns.Task.fs"

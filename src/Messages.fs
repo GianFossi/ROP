@@ -28,7 +28,7 @@ type internal MessageNode<'M> =
 /// Two collections are equal when they hold equal messages in the same order, however they were built.
 /// </summary>
 [<Sealed; StructuredFormatDisplay("{AsList}")>]
-type Messages<'M when 'M: equality> internal (root: MessageNode<'M> option, count: int) =
+type Messages<'M> internal (root: MessageNode<'M> option, count: int) =
 
     // Filled on first read. A race only computes the same immutable list twice.
     let mutable cache : 'M list option = None
@@ -77,12 +77,12 @@ type Messages<'M when 'M: equality> internal (root: MessageNode<'M> option, coun
     /// <returns>Whether <paramref name="other"/> is a collection with equal messages.</returns>
     override this.Equals(other: obj) =
         match other with
-        | :? Messages<'M> as that -> this.Count = that.Count && this.AsList = that.AsList
+        | :? Messages<'M> as that -> this.Count = that.Count && List.forall2 (fun a b -> Unchecked.equals a b) this.AsList that.AsList
         | _ -> false
 
     /// <summary>Hash of the content.</summary>
     /// <returns>The hash code.</returns>
-    override this.GetHashCode() = hash this.AsList
+    override this.GetHashCode() = Unchecked.hash this.AsList
 
     /// <summary>The messages formatted as an F# list.</summary>
     /// <returns>The text.</returns>
@@ -109,7 +109,7 @@ module Messages =
 
     /// <summary>The collection with no messages.</summary>
     /// <returns>The empty collection.</returns>
-    let empty<'M when 'M: equality> : Messages<'M> = Messages<'M>.Empty
+    let empty<'M> : Messages<'M> = Messages<'M>.Empty
 
     /// <summary>A collection with one message.</summary>
     /// <param name="message">The message.</param>

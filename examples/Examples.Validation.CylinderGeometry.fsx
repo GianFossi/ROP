@@ -18,6 +18,7 @@
 // ------------------------------------------------------------------------------------------------------ //
 
 // Validation.fs uses Returns and ReturnsTask, which must be loaded before it.
+#load "../src/Messages.fs"
 #load "../src/Returns.fs"
 #load "../src/Returns.Task.fs"
 #load "../src/Validation.fs"

@@ -37,25 +37,27 @@ open System
 
 /// <summary>
 /// <para>A <c>Returns</c> is a container (similar to 'Result' container) with a status that may be:</para>
-/// <para> * a 'Success' containing a VALID VALUE of type 'TSuccess along with a list of WARNING MESSAGEs of type 'TMessage.</para>
-/// <para> * a 'Failure' containing a list of ERROR MESSAGEs of type 'TMessage.</para>
-/// <para>The <c>Returns</c> (result) container returns only the first error.</para>
+/// <para> * a Success containing a VALID VALUE of type 'TSuccess along with WARNING MESSAGEs of type 'TMessage.</para>
+/// <para> * a Failure containing one or more ERROR MESSAGEs of type 'TMessage.</para>
+/// <para>Write <c>Success (value, warnings)</c> and <c>Failure errors</c> to build or match it: the cases below are the
+/// internal representation, with constant-time concatenation of the messages.</para>
 /// </summary>
 /// <typeparam name="TSuccess">The type of the value carried by the Success case.</typeparam>
 /// <typeparam name="TMessage">The type shared by both warning messages (Success) and error messages (Failure).</typeparam>
+[<StructuredFormatDisplay("{Display}")>]
 type Returns<'TSuccess, 'TMessage> =
 
-    /// <summary>
-    /// Represents the <c>Returns</c> (result) container in a successful status/computation.
-    /// Carries the computed value together with any non-fatal warning messages accumulated along the way.
-    /// </summary>
-    | Success of 'TSuccess * 'TMessage list
+    /// <summary>A successful computation: the value and the warnings, oldest first.</summary>
+    | Succeeded of value: 'TSuccess * warnings: Messages<'TMessage>
 
-    /// <summary>
-    /// Represents the <c>Returns</c> (result) container in a failed status/computation.
-    /// Carries every accumulated error message (there is always at least one).
-    /// </summary>
-    | Failure of 'TMessage list
+    /// <summary>A failed computation: the first message and the following ones, so it can never be empty.</summary>
+    | Failed of first: 'TMessage * rest: Messages<'TMessage>
+
+    /// <summary>The text used by <c>%A</c>, in the form the value is written in code.</summary>
+    member this.Display =
+        match this with
+        | Succeeded (value, warnings) -> sprintf "Success (%A, %A)" value warnings.AsList
+        | Failed (first, rest) -> sprintf "Failure %A" (first :: rest.AsList)
 
     // -------------------------------------------------------------------------------------- //
 
@@ -76,8 +78,42 @@ type Returns<'TSuccess, 'TMessage> =
         // %A performs structural (reflection-based) formatting of the value, which is more informative than
         // %O for arbitrary record/tuple/list success values (at the cost of some reflection overhead) -
         // acceptable here since ToString() is a diagnostics/logging path, not a hot path.
-        | Success(value, msgs) -> sprintf "Success: %A - %s" value (printMsgs msgs)
-        | Failure(msgs)        -> sprintf "Failure: %s" (printMsgs msgs)
+        | Succeeded (value, warnings) -> sprintf "Success: %A - %s" value (printMsgs warnings.AsList)
+        | Failed (first, rest)        -> sprintf "Failure: %s" (printMsgs (first :: rest.AsList))
+
+// ****************************************************************************************************** //
+// ****************************************************************************************************** //
+
+/// <summary>
+/// <c>Success</c> and <c>Failure</c> as patterns and as constructors, with plain lists. Matching builds the list from
+/// the message collection (once per collection).
+/// </summary>
+[<AutoOpen>]
+module ReturnsCases =
+
+    /// <summary>Matches a <c>Returns</c> as a Success with its warnings, or a Failure with its errors.</summary>
+    /// <param name="returns">The input <c>Returns</c>.</param>
+    /// <returns>The matching case with the messages as a list.</returns>
+    let (|Success|Failure|) (returns: Returns<'TSuccess,'TMessage>) =
+        match returns with
+        | Succeeded (value, warnings) -> Success (value, warnings.AsList)
+        | Failed (first, rest) -> Failure (first :: rest.AsList)
+
+    /// <summary>Builds a Success.</summary>
+    /// <param name="value">The value.</param>
+    /// <param name="warnings">The warnings, oldest first.</param>
+    /// <returns>The Success.</returns>
+    let Success (value: 'TSuccess, warnings: 'TMessage list) : Returns<'TSuccess,'TMessage> =
+        Succeeded (value, Messages.ofList warnings)
+
+    /// <summary>Builds a Failure.</summary>
+    /// <param name="errors">The errors: at least one.</param>
+    /// <returns>The Failure.</returns>
+    /// <exception cref="System.ArgumentException">When <paramref name="errors"/> is empty.</exception>
+    let Failure (errors: 'TMessage list) : Returns<'TSuccess,'TMessage> =
+        match errors with
+        | first :: rest -> Failed (first, Messages.ofList rest)
+        | [] -> invalidArg (nameof errors) "A Failure needs at least one message"
 
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //

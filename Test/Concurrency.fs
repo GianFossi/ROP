@@ -50,8 +50,7 @@ let private shapes (tag: string) (value: int) : Returns<int,string> list =
       Success (value, [ tag + "w1" ])
       Success (value, [ tag + "w1"; tag + "w2" ])
       Failure [ tag + "e1" ]
-      Failure [ tag + "e1"; tag + "e2" ]
-      Failure [] ]
+      Failure [ tag + "e1"; tag + "e2" ] ]
 
 /// <summary>All lists of shapes up to a given length.</summary>
 /// <param name="maxLen">Maximum list length.</param>

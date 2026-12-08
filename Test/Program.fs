@@ -2993,15 +2993,13 @@ module Reference =
         | _  -> Failure errors
 
 /// Every shape a single Returns can take that matters to the combinators: clean Success, Success with one or two
-/// warnings, Failure with one or two errors, and the degenerate Failure [] (not produced by the library's own
-/// constructors, but constructible, so the rewrites must treat it exactly as before).
+/// warnings, Failure with one or two errors. An empty Failure cannot be built.
 let shapes (tag: string) (value: int) : Returns<int,string> list =
     [ Success (value, [])
       Success (value, [ tag + "w1" ])
       Success (value, [ tag + "w1"; tag + "w2" ])
       Failure [ tag + "e1" ]
-      Failure [ tag + "e1"; tag + "e2" ]
-      Failure [] ]
+      Failure [ tag + "e1"; tag + "e2" ] ]
 
 /// All lists of length 0..maxLen whose elements are drawn from `shapes`, each element tagged by its position.
 let rec shapeLists maxLen : Returns<int,string> list list =
@@ -3096,7 +3094,7 @@ let returnsSingleValueTests =
         test "count is 1 for any Success and 0 for any Failure" {
             Expect.equal (Returns.warn "w" 1 |> Returns.count) 1 "Success with warning"
             Expect.equal (Returns.failMany ["a";"b"] |> Returns.count) 0 "Failure"
-            Expect.equal (Failure [] |> Returns.count) 0 "empty Failure"
+            Expect.throwsT<System.ArgumentException> (fun () -> Failure ([] : string list) |> ignore<Returns<int, string>>) "empty Failure"
         }
 
         test "toList and toArray hold the value of a Success without its warnings" {
@@ -3346,7 +3344,7 @@ let performanceEquivalenceTests =
                 Expect.equal (Returns.traverseListFailFast id l) (Reference.traverseListFailFast id l) $"traverseListFailFast {l}"
         }
 
-        test "traverseArray / traverseArrayFailFast match their list counterparts, including Failure []" {
+        test "traverseArray / traverseArrayFailFast match their list counterparts" {
             for l in shapeLists 3 do
                 let arr = Array.ofList l
                 Expect.equal (Returns.traverseArray id arr |> Returns.map List.ofArray) (Returns.traverseList id l) $"traverseArray {l}"

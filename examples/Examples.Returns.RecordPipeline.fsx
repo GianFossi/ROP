@@ -24,7 +24,8 @@
 // Release instead, or the project ever retargets off net8.0, update this literal to match.
 // Also note: this references the DLL as of your LAST `dotnet build` -- rebuild first, or edits to
 // src/*.fs won't be reflected here. If you'd rather always run against current source with no
-// build step at all, replace this line with `#load "../src/Returns.fs"` (as the other example scripts do).
+// build step at all, replace this line with `#load` lines for
+// src/Messages.fs and src/Returns.fs (as the other example scripts do).
 #r "../src/bin/Debug/net8.0/ROP.dll"
 
 // ------------------------------------------------------------------------------------------------------ //
