@@ -607,3 +607,84 @@ let returnsTaskTryCatchTests =
             Expect.throwsT<ArgumentNullException> (fun () -> ReturnsTask.tryCatch (Unchecked.defaultof<int -> Task<int>>) 1 |> ignore) "null operation"
         }
     ]
+
+let returnsTaskTimeoutRetryTests =
+    let ct = CancellationToken.None
+    let policy attempts =
+        { MaxAttempts = attempts; BaseDelay = TimeSpan.FromMilliseconds 1.; MaxDelay = TimeSpan.FromMilliseconds 4.; Jitter = true }
+    /// Fails the first `failures` calls, then succeeds with the number of the call.
+    let flaky (failures: int) (calls: int array) (_: int) (_: CancellationToken) : Task<Returns<int,string>> =
+        let n = Interlocked.Increment(&calls.[0])
+        Task.FromResult (if n <= failures then Returns.fail $"e{n}" else Returns.ok n)
+    let slow (_: int) (token: CancellationToken) : Task<Returns<int,string>> =
+        task {
+            do! Task.Delay(TimeSpan.FromSeconds 30., token)
+            return Returns.ok 1
+        }
+    let onTimeout (x: int) = $"timeout {x}"
+    testList "ReturnsTask - withTimeout and retry" [
+        test "withTimeout turns a cooperative operation that overruns into a Failure" {
+            let r = ReturnsTask.withTimeout (TimeSpan.FromMilliseconds 50.) onTimeout slow 7 ct |> await
+            Expect.equal r (Failure [ "timeout 7" ]) "timed out"
+        }
+
+        test "withTimeout returns the operation's own result when it finishes in time, or when it ignores the token" {
+            let fast (x: int) (_: CancellationToken) : Task<Returns<int,string>> = Task.FromResult (Returns.warn "w" x)
+            Expect.equal (ReturnsTask.withTimeout (TimeSpan.FromSeconds 30.) onTimeout fast 3 ct |> await) (Success (3, [ "w" ])) "in time"
+            let deaf (x: int) (_: CancellationToken) : Task<Returns<int,string>> =
+                task {
+                    do! Task.Delay 100
+                    return Returns.ok x
+                }
+            Expect.equal (ReturnsTask.withTimeout (TimeSpan.FromMilliseconds 10.) onTimeout deaf 4 ct |> await) (Success (4, [])) "ignores the token"
+        }
+
+        test "withTimeout: a cancellation by the caller is not reported as a timeout" {
+            use cts = new CancellationTokenSource()
+            let t = ReturnsTask.withTimeout (TimeSpan.FromSeconds 20.) onTimeout slow 1 cts.Token
+            cts.CancelAfter 50
+            Expect.isTrue (awaitFault t :? OperationCanceledException) "cancelled"
+        }
+
+        test "withTimeout composes with the cancellable traversals" {
+            let op (x: int) (token: CancellationToken) = if x = 2 then slow x token else Task.FromResult (Returns.ok x)
+            let guarded = ReturnsTask.withTimeout (TimeSpan.FromMilliseconds 100.) onTimeout op
+            let r = ReturnsTask.traverseArrayParallelCancellable 4 ct guarded [| 1; 2; 3 |] |> await
+            Expect.equal r (Failure [ "timeout 2" ]) "only the slow item"
+        }
+
+        test "retry stops at the first Success" {
+            let calls = [| 0 |]
+            Expect.equal (ReturnsTask.retry (policy 5) (fun _ -> true) (flaky 2 calls) 0 ct |> await) (Success (3, [])) "third call"
+            Expect.equal calls.[0] 3 "three calls"
+        }
+
+        test "retry returns the last Failure when the attempts are used up" {
+            let calls = [| 0 |]
+            Expect.equal (ReturnsTask.retry (policy 3) (fun _ -> true) (flaky 10 calls) 0 ct |> await) (Failure [ "e3" ]) "last only"
+            Expect.equal calls.[0] 3 "three calls"
+        }
+
+        test "retry does not repeat when shouldRetry says no, or with a single attempt" {
+            let calls = [| 0 |]
+            Expect.equal (ReturnsTask.retry (policy 5) (fun _ -> false) (flaky 10 calls) 0 ct |> await) (Failure [ "e1" ]) "refused"
+            Expect.equal (ReturnsTask.retry (policy 1) (fun _ -> true) (flaky 10 calls) 0 ct |> await) (Failure [ "e2" ]) "one attempt"
+            Expect.equal calls.[0] 2 "one call each"
+        }
+
+        test "retry: cancelling during the pause stops it" {
+            use cts = new CancellationTokenSource()
+            let calls = [| 0 |]
+            let longPause = { MaxAttempts = 3; BaseDelay = TimeSpan.FromSeconds 30.; MaxDelay = TimeSpan.FromSeconds 30.; Jitter = false }
+            let t = ReturnsTask.retry longPause (fun _ -> true) (flaky 10 calls) 0 cts.Token
+            cts.CancelAfter 50
+            Expect.isTrue (awaitFault t :? OperationCanceledException) "cancelled"
+            Expect.equal calls.[0] 1 "no second call"
+        }
+
+        test "invalid arguments are rejected immediately" {
+            Expect.throwsT<ArgumentException> (fun () -> ReturnsTask.withTimeout TimeSpan.Zero onTimeout slow 1 ct |> ignore) "zero timeout"
+            Expect.throwsT<ArgumentException> (fun () -> ReturnsTask.retry (policy 0) (fun _ -> true) slow 1 ct |> ignore) "no attempts"
+            Expect.throwsT<ArgumentException> (fun () -> ReturnsTask.retry { policy 2 with BaseDelay = TimeSpan.FromMilliseconds -5. } (fun _ -> true) slow 1 ct |> ignore) "negative delay"
+        }
+    ]

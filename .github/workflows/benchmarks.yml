@@ -39,6 +39,13 @@ jobs:
           dotnet run --project Bench/Benchmarks --configuration Release --framework ${{ matrix.framework }}
           -- --filter "${{ github.event.inputs.filter || '*' }}" --exporters github json
 
+      # Fails the job when a benchmark allocates more than the committed baseline (Bench/allocations-<tfm>.json). Skipped for a
+      # partial run, which cannot cover the whole baseline. After an intended change, rewrite the baseline with --update.
+      - name: Check allocations against the baseline
+        if: ${{ (github.event.inputs.filter || '*') == '*' }}
+        run: >
+          dotnet fsi Bench/CheckAllocations.fsx BenchmarkDotNet.Artifacts/results Bench/allocations-${{ matrix.framework }}.json
+
       - name: Publish the tables in the job summary
         if: always()
         run: |

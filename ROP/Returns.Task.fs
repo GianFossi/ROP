@@ -15,6 +15,19 @@ open System.Runtime.ExceptionServices
 open System.Threading
 open System.Threading.Tasks
 
+/// <summary>How <c>ReturnsTask.retry</c> repeats a failed operation.</summary>
+type RetryPolicy =
+    {
+        /// Total number of attempts, the first one included (at least 1).
+        MaxAttempts: int
+        /// Pause before the second attempt; it doubles at every following attempt.
+        BaseDelay: TimeSpan
+        /// Upper limit of a pause.
+        MaxDelay: TimeSpan
+        /// When true each pause is a random value between half of it and all of it.
+        Jitter: bool
+    }
+
 /// <summary>
 /// Operations on <c>Task&lt;Returns&lt;'T,'M&gt;&gt;</c>: the asynchronous counterpart of the <c>Returns</c> module.
 /// Every function has the SAME semantics as its synchronous namesake (same value, same warnings in the same order,
@@ -106,6 +119,90 @@ module ReturnsTask =
     /// <returns>A task of a Success of the result, or of a Failure with the exception.</returns>
     let tryCatch (operation: 'TInput -> Task<'TSuccess>) (input: 'TInput) : Task<Returns<'TSuccess,exn>> =
         tryCatchWith id operation input
+
+    // ---------------------------------------------------------------------------------------------------- //
+    // Timeout and retry
+    // ---------------------------------------------------------------------------------------------------- //
+
+    // Task.Delay and CancelAfter accept at most Int32.MaxValue milliseconds.
+    let private isValidDelay (delay: TimeSpan) =
+        delay >= TimeSpan.Zero && delay.TotalMilliseconds <= float Int32.MaxValue
+
+    /// <summary>
+    /// Gives each call of <paramref name="operation"/> a time limit. The operation receives a token that is cancelled when
+    /// the time is up (or when the caller cancels); if it then stops with <c>OperationCanceledException</c>, the result is a
+    /// <c>Failure</c> holding <paramref name="onTimeout"/> of the input. The shape composes with the <c>...Cancellable</c>
+    /// traversals: <c>traverseArrayParallelCancellable 8 ct (withTimeout limit onTimeout fetch) ids</c>.
+    /// </summary>
+    /// <remarks>The timeout is COOPERATIVE: the operation must pass the token to its I/O calls. An operation that ignores it
+    /// runs to completion and its own result is returned, so nothing is ever left running behind the caller's back.
+    /// A cancellation by the caller is not a timeout: it still raises <c>OperationCanceledException</c>.</remarks>
+    /// <param name="timeout">The time limit of one call (more than zero).</param>
+    /// <param name="onTimeout">Builds the error message of a timed-out call.</param>
+    /// <param name="operation">The asynchronous operation, given its input and token.</param>
+    /// <param name="input">The argument of the operation.</param>
+    /// <param name="cancellationToken">The caller's token.</param>
+    /// <returns>A task of the operation's result, or of a Failure when the time is up.</returns>
+    let withTimeout (timeout: TimeSpan) (onTimeout: 'TInput -> 'TMessage) (operation: 'TInput -> CancellationToken -> Task<Returns<'TSuccess,'TMessage>>) (input: 'TInput) (cancellationToken: CancellationToken) : Task<Returns<'TSuccess,'TMessage>> =
+        if isNull (box onTimeout) then nullArg (nameof onTimeout)
+        if isNull (box operation) then nullArg (nameof operation)
+        if timeout = TimeSpan.Zero || not (isValidDelay timeout) then invalidArg (nameof timeout) "must be more than zero and at most Int32.MaxValue milliseconds"
+        task {
+            cancellationToken.ThrowIfCancellationRequested()
+            use source = CancellationTokenSource.CreateLinkedTokenSource cancellationToken
+            source.CancelAfter timeout
+            try
+                return! operation input source.Token
+            with :? OperationCanceledException when source.IsCancellationRequested && not cancellationToken.IsCancellationRequested ->
+                return Returns.fail (onTimeout input)
+        }
+
+    // The pause before attempt `attempt + 1`: BaseDelay * 2^(attempt - 1), capped at MaxDelay. With jitter, a random value
+    // between half of it and all of it, so that many callers failing together do not retry together.
+    let private backoff (policy: RetryPolicy) (attempt: int) =
+        let full = min policy.MaxDelay.TotalMilliseconds (policy.BaseDelay.TotalMilliseconds * Math.Pow(2.0, float (attempt - 1)))
+        let milliseconds = if policy.Jitter then full * (0.5 + Random.Shared.NextDouble() * 0.5) else full
+        TimeSpan.FromMilliseconds milliseconds
+
+    /// <summary>
+    /// Runs <paramref name="operation"/> again while it returns a <c>Failure</c> that <paramref name="shouldRetry"/> accepts,
+    /// up to <c>policy.MaxAttempts</c> attempts, pausing between them with exponential backoff (no thread is blocked).
+    /// </summary>
+    /// <remarks>
+    /// <para>The result is that of the LAST attempt, unchanged: messages of the earlier attempts are not accumulated.</para>
+    /// <para>Exceptions are not retried (they fault the task): turn them into failures first, with <see cref="tryCatchWith"/>.
+    /// Cancelling the token during a pause raises <c>OperationCanceledException</c>.</para>
+    /// <para>Only retry operations that are safe to repeat.</para>
+    /// </remarks>
+    /// <param name="policy">Number of attempts and pauses (see <c>RetryPolicy</c>).</param>
+    /// <param name="shouldRetry">Whether the errors of a Failure are worth another attempt.</param>
+    /// <param name="operation">The asynchronous operation, given its input and token.</param>
+    /// <param name="input">The argument of the operation.</param>
+    /// <param name="cancellationToken">The caller's token.</param>
+    /// <returns>A task of the first Success, or of the last Failure.</returns>
+    let retry (policy: RetryPolicy) (shouldRetry: 'TMessage list -> bool) (operation: 'TInput -> CancellationToken -> Task<Returns<'TSuccess,'TMessage>>) (input: 'TInput) (cancellationToken: CancellationToken) : Task<Returns<'TSuccess,'TMessage>> =
+        if isNull (box policy) then nullArg (nameof policy)
+        if isNull (box shouldRetry) then nullArg (nameof shouldRetry)
+        if isNull (box operation) then nullArg (nameof operation)
+        if policy.MaxAttempts < 1 then invalidArg (nameof policy) "MaxAttempts must be at least 1"
+        if not (isValidDelay policy.BaseDelay && isValidDelay policy.MaxDelay) then
+            invalidArg (nameof policy) "delays must be between zero and Int32.MaxValue milliseconds"
+        task {
+            cancellationToken.ThrowIfCancellationRequested()
+            let! first = operation input cancellationToken
+            let mutable result = first
+            let mutable attempt = 1
+            let mutable again = true
+            while again do
+                match result with
+                | Failure errors when attempt < policy.MaxAttempts && shouldRetry errors ->
+                    do! Task.Delay(backoff policy attempt, cancellationToken)
+                    let! next = operation input cancellationToken
+                    result <- next
+                    attempt <- attempt + 1
+                | _ -> again <- false
+            return result
+        }
 
     // ---------------------------------------------------------------------------------------------------- //
     // Traversals

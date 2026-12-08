@@ -399,6 +399,8 @@ The guiding rule: **the parallel and asynchronous functions return exactly what 
 | `ReturnsParallel.traverseArrayFailFast` / `traverseListFailFast` | same | stops at the first failure **by index**; items above it that have not started are skipped; every item below it is guaranteed to run |
 | `ReturnsTask.bind` / `map` / `map2` | over `Task<Returns<'T,'M>>` | same semantics (and warning order) as `Returns.bind`/`map`/`map2`; `map2` runs both branches concurrently |
 | `ReturnsTask.ofReturns` / `ofTask` | | wrap a `Returns` or a `Task<'T>` |
+| `ReturnsTask.withTimeout` | `TimeSpan -> ('a -> 'M) -> ('a -> CancellationToken -> Task<Returns<'b,'M>>) -> 'a -> CancellationToken -> Task<…>` | a time limit per call: the token is cancelled when the time is up, giving a `Failure`. **Cooperative**: an operation that ignores the token runs to completion |
+| `ReturnsTask.retry` | `RetryPolicy -> ('M list -> bool) -> ('a -> CancellationToken -> Task<Returns<'b,'M>>) -> 'a -> CancellationToken -> Task<…>` | repeats a `Failure` with exponential backoff and optional jitter; returns the **last** attempt; exceptions are not retried (use `tryCatchWith` inside) |
 | `ReturnsTask.tryCatch` / `tryCatchWith` | `('a -> Task<'b>) -> 'a -> Task<Returns<'b,exn>>` | the asynchronous `Returns.tryCatch`: an exception (thrown synchronously or inside the task) becomes a `Failure`; `tryCatchWith` maps it to your own error type. A **cancellation is not turned into a Failure**: it still cancels the task |
 | `ReturnsTask.traverseArray` / `traverseList` (+ `FailFast`) | `('a -> Task<Returns<'b,'M>>) -> 'a[] -> Task<Returns<'b[],'M>>` | sequential, one item after the other |
 | `ReturnsTask.traverseArrayParallel` / `traverseListParallel` (+ `ParallelFailFast`) | `int -> CancellationToken -> ('a -> Task<Returns<'b,'M>>) -> 'a[] -> Task<…>` | at most `maxDegreeOfParallelism` items at once; cancellable; fail-fast by index |
@@ -424,6 +426,19 @@ let customerAndOrder id =
         return customer, order
     }
 ```
+
+`withTimeout` and `retry` have the shape the `...Cancellable` traversals expect, so they stack (here: 2 s per attempt, up to 3 attempts, 8 items at once):
+
+```fsharp
+let policy =
+    { MaxAttempts = 3; BaseDelay = TimeSpan.FromMilliseconds 200.; MaxDelay = TimeSpan.FromSeconds 5.; Jitter = true }
+
+let attempt = ReturnsTask.withTimeout (TimeSpan.FromSeconds 2.) (fun id -> Timeout id) fetchPrice
+let resilient = ReturnsTask.retry policy (fun _ -> true) attempt
+let prices = ReturnsTask.traverseListParallelCancellable 8 ct resilient ids
+```
+
+Only retry operations that are safe to repeat.
 
 **Rules and guarantees**
 
@@ -1199,7 +1214,7 @@ This file is packed into the NuGet package (`PackageReadmeFile` in `ROP/ROP.fspr
 ### Next minor releases (1.x, additive only)
 
 - [x] **Async validation: collections and cancellation.** `eachItemWithAsync` and a cancellation token that reaches the property checks (`...Ct` operations). *Done in 1.3.0.* Still open: the same for the `required/unrequired` union operations (only the property, option and record forms have a `...Ct` version).
-- [ ] **Per-item timeout and `retry` with backoff** for `ReturnsTask`, built on the per-item token.
+- [x] **Per-item timeout and `retry` with backoff** (`ReturnsTask.withTimeout`, `retry`). *Done in 1.3.0.*
 - [ ] **API documentation site:** generated from the XML docs with `fsdocs`, published on GitHub Pages.
 - [x] **SourceLink and a symbols package (`.snupkg`):** step into the library while debugging. *Done in 1.3.0.*
 - [x] **Property-based tests (FsCheck):** the functor, monad and applicative laws, and traversal and parallel equivalences (`Test/Properties.fs`). *Done in 1.3.0.* Still open: associativity of `bind` and the full ordering rules in [§3](#where-warnings-and-errors-go), which depend on the planned 2.0 ordering change.
@@ -1238,6 +1253,8 @@ This release only adds; code written against 1.2.x compiles unchanged.
 - `ReturnsTask.tryCatch` / `tryCatchWith`: the asynchronous `Returns.tryCatch`; a cancellation is not turned into a `Failure`.
 - **Cancellation reaches the validation checks:** `validateAsyncCt`, `validateAsyncWhenCt`, `validateRequiredAsyncCt`, `validateUnrequiredAsyncCt`, `validateRecordAsyncCt`, `satisfiesAsyncCt`, `withAsyncValidatorCt`/`withAsyncValidatorWhenCt`, and `eachItemWithAsync` for lists of child records ([§5.11](#511-validation-dsl-ropvalidation)).
 - **API guard:** the package is validated against the last release on every `dotnet pack` (also in CI), and warnings are errors on CI, so a breaking change or a new warning cannot be released by accident.
+- `ReturnsTask.withTimeout` and `retry` (with the `RetryPolicy` record): per-call time limit and exponential backoff.
+- **Allocation regression gate:** the benchmark workflow fails when a benchmark allocates more than the committed baseline.
 - **Benchmarks:** a BenchmarkDotNet suite (`Bench/Benchmarks`) with a weekly CI workflow that keeps the reports.
 
 - `Returns` gets the single-value functions of FSharp.Core's `Result` module: `iter`, `exists`, `forall`, `contains`, `count`, `toList`, `toArray`, and `foldBack`. `foldValue` is the counterpart of `Result.fold`; it has a different name because `Returns.fold` already folds a sequence of `Returns`. All of them ignore warnings, and each is tested against FSharp.Core's function on every shape of `Returns`.
@@ -1254,7 +1271,7 @@ This release only adds; code written against 1.2.x compiles unchanged.
 - A `null` record in the validation DSL is now reported as an `isNotNull` error instead of throwing `NullReferenceException`; a `null` child record is reported under the child's own property path.
 - `createAsyncValidatorFor` / `createAsyncValidatorWith`: asynchronous validation DSL with concurrent checks, same errors in the same (declaration) order as the synchronous one; `satisfiesAsync`, `toAsync`, `toReturnsAsync`, `toReturnsWithAsync` ([§5.11](#511-validation-dsl-ropvalidation)).
 - The asynchronous validation DSL has the same operations as the synchronous one (`validateRequired`, `validateUnrequired`, `validateSingleCaseUnion`, `validateUnion`, the `...When` forms, each also in an asynchronous version) plus nested child validators (`withAsyncValidator`, `withAsyncValidatorWhen`).
-- More than 120 new tests (more than 510 in total, including 18 FsCheck properties), run on `net8.0` and `net10.0`. The concurrency tests compare every function with its sequential version on every shape of `Returns`, with several degrees of parallelism, and repeat randomized stress runs (they were also run on a single core).
+- More than 120 new tests (more than 520 in total, including 18 FsCheck properties), run on `net8.0` and `net10.0`. The concurrency tests compare every function with its sequential version on every shape of `Returns`, with several degrees of parallelism, and repeat randomized stress runs (they were also run on a single core).
 - The NuGet package now declares the FSharp.Core floor per target framework: `net8.0` requires FSharp.Core **8.0.100** (it used to inherit the SDK's 10.0.115, forcing it on .NET 8 projects), `net10.0` requires 10.0.100. The `net8.0` tests run against FSharp.Core 8.0.100.
 
 ### 1.2.0

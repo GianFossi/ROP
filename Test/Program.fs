@@ -3408,6 +3408,7 @@ let main argv =
             ConcurrencyTests.returnsTaskTraverseTests
             ConcurrencyTests.returnsTaskCancellableTests
             ConcurrencyTests.returnsTaskTryCatchTests
+            ConcurrencyTests.returnsTaskTimeoutRetryTests
             ValidationAsyncTests.validationAsyncTests
             ValidationAsyncTests.validationAsyncOperationsTests
             ValidationAsyncTests.validationAsyncTokenTests

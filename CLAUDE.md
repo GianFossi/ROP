@@ -31,6 +31,8 @@ The library and test project multi-target `net8.0` (LTS) and `net10.0`, so comma
 
 **Releasing:** `ROP/ROP.fsproj` has `EnablePackageValidation` with `PackageValidationBaselineVersion` (the last released version). `dotnet pack` (also in CI) fails on a breaking public-API change; after publishing a release, raise the baseline to it. Warnings are errors when `CI=true` or on GitHub Actions.
 
+**Allocation gate:** `.github/workflows/benchmarks.yml` compares allocations with `Bench/allocations-<tfm>.json` via `Bench/CheckAllocations.fsx`. After an intended change, run the benchmarks with `--exporters json` and then the script with `--update`.
+
 ## Architecture
 
 An F# library (multi-targets .NET 8 LTS and .NET 10) implementing Railway-Oriented Programming around a custom `Returns<'TSuccess,'TMessage>` type — richer than the standard `Result` type because it tracks warnings alongside the success value.
@@ -54,7 +56,7 @@ An F# library (multi-targets .NET 8 LTS and .NET 10) implementing Railway-Orient
   - *Warnings/context*: `warnIfLazy`, `warnIfWith`, `dedupeWarnings`, `summariseWarnings`, `withContextBy`
   - *Post-conditions/recovery*: `filter`, `filterWith`, `recover`
 
-- **`Returns.Parallel.fs`** / **`Returns.Task.fs`** — multitasking, safe by construction: `ReturnsParallel` (CPU-bound, `Parallel.For`), `ReturnsTask` (bind/map/map2, sequential and bounded-parallel traversals; the `...Cancellable` variants pass a `CancellationToken` to the function, cancelled for the running items above a failure/exception) and the `returnsTask { }` CE (`and!` runs concurrently). Parallel results are combined in input order; exceptions and fail-fast are decided by lowest index.
+- **`Returns.Parallel.fs`** / **`Returns.Task.fs`** — multitasking, safe by construction: `ReturnsParallel` (CPU-bound, `Parallel.For`), `ReturnsTask` (bind/map/map2, sequential and bounded-parallel traversals; the `...Cancellable` variants pass a `CancellationToken` to the function, cancelled for the running items above a failure/exception) `withTimeout`/`retry`, and the `returnsTask { }` CE (`and!` runs concurrently). Parallel results are combined in input order; exceptions and fail-fast are decided by lowest index.
 
 - **`Testing.fs`** — `ROP.Testing`: framework-agnostic assertions for tests (`getOrFail`, `expectFailure`, `expectNoWarnings`, ...); failures raise a plain exception rendering every message.
 
