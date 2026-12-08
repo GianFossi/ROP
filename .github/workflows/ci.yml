@@ -36,6 +36,11 @@ jobs:
       - name: Build (Release)
         run: dotnet build ROP.sln --configuration Release --no-restore
 
+      # Packs the library on every push and PR: with EnablePackageValidation this fails the build when the public API
+      # breaks compatibility with the last release (baseline in ROP/ROP.fsproj), and the build already treats warnings as errors.
+      - name: Pack (API compatibility check against the last release)
+        run: dotnet pack ROP/ROP.fsproj --configuration Release --no-build --output nupkgs-check
+
       - name: Run tests (net8.0)
         run: dotnet run --project Test/Test.fsproj --configuration Release --framework net8.0
 

@@ -563,3 +563,47 @@ let returnsTaskCancellableTests =
             Expect.equal (Array.sum sawCancel) 0 "nobody cancelled"
         }
     ]
+
+let returnsTaskTryCatchTests =
+    testList "ReturnsTask - tryCatch / tryCatchWith" [
+        test "a successful operation gives a clean Success" {
+            let r = ReturnsTask.tryCatch (fun (x: int) -> Task.FromResult (x + 1)) 1 |> await
+            Expect.equal r (Success (2, []) : Returns<int,exn>) "ok"
+        }
+
+        test "an exception inside the task becomes a Failure with the (unwrapped) exception" {
+            let op (_: int) : Task<int> = task { do! Task.Delay 5
+                                                 return invalidOp "inside" }
+            match ReturnsTask.tryCatch op 1 |> await with
+            | Failure [ e ] -> Expect.isTrue (e :? InvalidOperationException && e.Message = "inside") "InvalidOperationException"
+            | other -> failtestf "unexpected %A" other
+        }
+
+        test "an exception thrown synchronously, before any task exists, is caught too" {
+            let op (_: int) : Task<int> = raise (ArgumentException "sync")
+            Expect.equal (ReturnsTask.tryCatchWith (fun e -> e.Message) op 1 |> await) (Failure [ "sync" ]) "mapped"
+        }
+
+        test "tryCatchWith maps the exception to any message type" {
+            let op (_: string) : Task<int> = task { return failwith "bad" }
+            Expect.equal (ReturnsTask.tryCatchWith (fun e -> $"E:{e.Message}") op "x" |> await) (Failure [ "E:bad" ]) "mapped"
+        }
+
+        test "a cancellation is NOT turned into a Failure: the task is cancelled" {
+            use cts = new CancellationTokenSource()
+            cts.Cancel()
+            let op (_: int) : Task<int> = Task.FromCanceled<int> cts.Token
+            Expect.isTrue (awaitFault (ReturnsTask.tryCatch op 1) :? OperationCanceledException) "still cancelled"
+        }
+
+        test "it composes with the traversals: every failing item reports, in input order" {
+            let op (x: int) : Task<int> = task { return (if x % 2 = 0 then failwith $"e{x}" else x) }
+            let r = ReturnsTask.traverseArrayParallel 4 CancellationToken.None (ReturnsTask.tryCatchWith (fun e -> e.Message) op) [| 1 .. 6 |] |> await
+            Expect.equal r (Failure [ "e2"; "e4"; "e6" ]) "accumulated, ordered"
+        }
+
+        test "null arguments are rejected immediately" {
+            Expect.throwsT<ArgumentNullException> (fun () -> ReturnsTask.tryCatchWith (Unchecked.defaultof<exn -> string>) (fun (x: int) -> Task.FromResult x) 1 |> ignore) "null mapError"
+            Expect.throwsT<ArgumentNullException> (fun () -> ReturnsTask.tryCatch (Unchecked.defaultof<int -> Task<int>>) 1 |> ignore) "null operation"
+        }
+    ]

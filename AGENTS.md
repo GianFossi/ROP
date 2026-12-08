@@ -29,6 +29,8 @@ dotnet run -c Release --project Bench/Benchmarks --framework net8.0 -- --filter 
 
 The library and test project multi-target `net8.0` (LTS) and `net10.0`, so commands that build for both (`dotnet build`) don't need `--framework`, but `dotnet run` and `dotnet publish` are ambiguous across multiple target frameworks and require `--framework net8.0` or `--framework net10.0` to pick one. `LangVersion` is pinned per target framework in the `.fsproj` files (`8.0` for `net8.0`, `10.0` for `net10.0`) so each build only uses language features available at that framework's release.
 
+**Releasing:** `ROP/ROP.fsproj` has `EnablePackageValidation` with `PackageValidationBaselineVersion` (the last released version). `dotnet pack` (also in CI) fails on a breaking public-API change; after publishing a release, raise the baseline to it. Warnings are errors when `CI=true` or on GitHub Actions.
+
 ## Architecture
 
 An F# library (multi-targets .NET 8 LTS and .NET 10) implementing Railway-Oriented Programming around a custom `Returns<'TSuccess,'TMessage>` type — richer than the standard `Result` type because it tracks warnings alongside the success value.

@@ -29,6 +29,18 @@
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
 
+  <!-- Public API guard: `dotnet pack` fails when the package breaks compatibility with the last released version of the
+       same major line (1.x is additive only). Raise the baseline after each release (the 2.0 break needs a new baseline). -->
+  <PropertyGroup>
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <PackageValidationBaselineVersion>1.2.2</PackageValidationBaselineVersion>
+  </PropertyGroup>
+
+  <!-- Warnings are errors on CI (and for anyone who passes -p:CI=true), so a new warning cannot slip into a release. -->
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true' Or '$(CI)' == 'true'">
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
   <!-- Deterministic, path-independent builds on CI so the embedded source paths map back to the repository. -->
   <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
     <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>

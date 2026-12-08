@@ -22,8 +22,8 @@ open System.Threading.Tasks
 /// </summary>
 /// <remarks>
 /// <para><b>Exceptions are not failures.</b> An exception thrown by a user function faults the returned <c>Task</c>
-/// (it is not turned into a <c>Failure</c>); use <c>try ... with</c> inside <c>returnsTask { }</c> or
-/// <c>Returns.tryCatch</c> if you want it as a Failure.</para>
+/// (it is not turned into a <c>Failure</c>); use <c>ReturnsTask.tryCatch</c> / <c>tryCatchWith</c>, <c>try ... with</c> inside
+/// <c>returnsTask { }</c>, or <c>Returns.tryCatch</c> if you want it as a Failure.</para>
 /// <para><b>Order is by input index, never by completion time.</b> That holds for the parallel traversals too.</para>
 /// </remarks>
 [<RequireQualifiedAccess>]
@@ -77,6 +77,35 @@ module ReturnsTask =
             do! Task.WhenAll(source1 :> Task, source2 :> Task)
             return Returns.map2 mapping source1.Result source2.Result
         }
+
+    /// <summary>
+    /// Runs an asynchronous function and turns an exception it throws (synchronously or inside the task) into a <c>Failure</c>
+    /// holding <paramref name="mapError"/> of that exception: the asynchronous counterpart of <c>Returns.tryCatch</c>, for the
+    /// boundary with I/O (<c>HttpClient</c>, a database, a file).
+    /// </summary>
+    /// <remarks><see cref="OperationCanceledException"/> is NOT turned into a Failure: a cancellation is a decision of the caller, not
+    /// an error of the operation, so it keeps faulting the task. Catch it yourself if you want it as a value.</remarks>
+    /// <param name="mapError">Converts the exception into the error message type (for example <c>string</c> via <c>fun e -&gt; e.Message</c>).</param>
+    /// <param name="operation">The asynchronous function to run.</param>
+    /// <param name="input">Its argument.</param>
+    /// <returns>A task of a Success of the result, or of a Failure with the mapped exception.</returns>
+    let tryCatchWith (mapError: exn -> 'TMessage) (operation: 'TInput -> Task<'TSuccess>) (input: 'TInput) : Task<Returns<'TSuccess,'TMessage>> =
+        if isNull (box mapError) then nullArg (nameof mapError)
+        if isNull (box operation) then nullArg (nameof operation)
+        task {
+            try
+                let! value = operation input
+                return Returns.ok value
+            with e when not (e :? OperationCanceledException) ->
+                return Returns.fail (mapError e)
+        }
+
+    /// <summary>Like <see cref="tryCatchWith"/>, keeping the exception itself as the error (the asynchronous <c>Returns.tryCatch</c>).</summary>
+    /// <param name="operation">The asynchronous function to run.</param>
+    /// <param name="input">Its argument.</param>
+    /// <returns>A task of a Success of the result, or of a Failure with the exception.</returns>
+    let tryCatch (operation: 'TInput -> Task<'TSuccess>) (input: 'TInput) : Task<Returns<'TSuccess,exn>> =
+        tryCatchWith id operation input
 
     // ---------------------------------------------------------------------------------------------------- //
     // Traversals

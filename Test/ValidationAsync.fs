@@ -452,3 +452,186 @@ let validationAsyncOperationsTests =
                 | Ok -> failtest "expected Errors"
         }
     ]
+
+// ----------------------------------------------------------------------------------------------- //
+// Token-aware operations, eachItemWithAsync
+// ----------------------------------------------------------------------------------------------- //
+
+type Line = { sku: string; qty: int }
+type Order = { id: int; items: Line list }
+type Maybe = { code: string option }
+
+let private lineSync =
+    createValidatorFor<Line>() {
+        validate (fun l -> l.sku) [ isNotEmpty ]
+        validate (fun l -> l.qty) [ isGreaterThan 0 ]
+    }
+
+let private orderSync =
+    createValidatorFor<Order>() {
+        validate (fun o -> o.items) [ eachItemWith lineSync ]
+    }
+
+/// Item validator with the same rules as `lineSync`, plus a token-aware check that sleeps a little (varying delays).
+let private lineAsync (inFlight: int array) (maxSeen: int array) =
+    createAsyncValidatorFor<Line>() {
+        validate (fun l -> l.sku) [ isNotEmpty ]
+        validate (fun l -> l.qty) [ isGreaterThan 0 ]
+        validateAsyncCt (fun l -> l.qty) [ satisfiesAsyncCt "any" "never fails" (fun q token ->
+            task {
+                recordIn inFlight maxSeen
+                try do! Task.Delay(1 + (abs q % 5) * 3, token)
+                finally Interlocked.Decrement(&inFlight.[0]) |> ignore
+                return true
+            }) ]
+    }
+
+let private orderAsync (dop: int) (inFlight: int array) (maxSeen: int array) =
+    createAsyncValidatorFor<Order>() {
+        validateAsyncCt (fun o -> o.items) [ eachItemWithAsync dop (lineAsync inFlight maxSeen) ]
+    }
+
+let private orders =
+    [ { id = 1; items = [] }
+      { id = 2; items = [ { sku = "a"; qty = 1 } ] }
+      { id = 3; items = [ { sku = ""; qty = 0 }; { sku = "b"; qty = 2 }; { sku = ""; qty = 3 }; { sku = "c"; qty = -1 } ] }
+      { id = 4; items = [ for i in 1 .. 40 -> { sku = (if i % 3 = 0 then "" else "s"); qty = (if i % 5 = 0 then 0 else i) } ] } ]
+
+let validationAsyncTokenTests =
+    testList "Validation (async) - token-aware operations and eachItemWithAsync" [
+
+        test "eachItemWithAsync reports exactly what eachItemWith reports (paths and order), for dop 1, 2, 8" {
+            for dop in [ 1; 2; 8 ] do
+                for o in orders do
+                    let expected = orderSync o
+                    let actual = orderAsync dop [| 0 |] [| 0 |] o CancellationToken.None |> await
+                    Expect.equal actual expected $"dop={dop} order {o.id}"
+        }
+
+        test "eachItemWithAsync keeps at most dop items in flight" {
+            let inFlight = [| 0 |]
+            let maxSeen = [| 0 |]
+            let big = { id = 9; items = [ for i in 1 .. 60 -> { sku = "s"; qty = i } ] }
+            // each item's validator runs its single sleeping check; with the item validator's own dop at 8, items * checks <= dop * 1
+            let v =
+                createAsyncValidatorFor<Order>() {
+                    validateAsyncCt (fun o -> o.items) [ eachItemWithAsync 3 (lineAsync inFlight maxSeen) ]
+                }
+            Expect.equal (v big CancellationToken.None |> await) Ok "valid"
+            Expect.isLessThanOrEqual maxSeen.[0] 3 "never more than 3 items checked at once"
+            Expect.isGreaterThan maxSeen.[0] 1 "but it did run concurrently"
+        }
+
+        test "a null item is reported as the item's own path, a null sequence passes" {
+            let v = createAsyncValidatorFor<Order>() { validateAsyncCt (fun o -> o.items) [ eachItemWithAsync 2 (lineAsync [| 0 |] [| 0 |]) ] }
+            let withNull = { id = 1; items = [ { sku = "a"; qty = 1 }; Unchecked.defaultof<Line> ] }
+            match v withNull CancellationToken.None |> await with
+            | Errors [ e ] -> Expect.equal e.property "items.[1]" "path"
+            | other -> failtestf "unexpected %A" other
+            Expect.equal (v { id = 1; items = Unchecked.defaultof<Line list> } CancellationToken.None |> await) Ok "null sequence"
+        }
+
+        test "eachItemWithAsync rejects dop < 1" {
+            Expect.throwsT<ArgumentException> (fun () -> eachItemWithAsync 0 (lineAsync [| 0 |] [| 0 |]) |> ignore) "dop 0"
+        }
+
+        test "the token of the run reaches a validateAsyncCt check: cancelling stops it early" {
+            let v =
+                createAsyncValidatorFor<Person>() {
+                    validateAsyncCt (fun p -> p.email) [ satisfiesAsyncCt "slow" "x" (fun _ token ->
+                        task {
+                            do! Task.Delay(TimeSpan.FromSeconds 30., token)
+                            return true
+                        }) ]
+                }
+            use cts = new CancellationTokenSource()
+            let t = v people.Head cts.Token
+            cts.CancelAfter 100
+            let sw = Diagnostics.Stopwatch.StartNew()
+            let ex = awaitFault t
+            Expect.isTrue (ex :? OperationCanceledException) "cancelled"
+            Expect.isLessThan sw.Elapsed.TotalSeconds 10. "stopped early, not after 30 s"
+        }
+
+        test "an exception in one check cancels the token of the checks still running, and faults the run with that exception" {
+            let sawCancel = [| 0 |]
+            let v =
+                createAsyncValidatorFor<Person>() {
+                    validateAsyncCt (fun p -> p.name) [ satisfiesAsyncCt "boom" "x" (fun _ _ ->
+                        task {
+                            do! Task.Delay 100
+                            return failwith "boom"
+                        }) ]
+                    validateAsyncCt (fun p -> p.email) [ satisfiesAsyncCt "slow" "x" (fun _ token ->
+                        task {
+                            try
+                                do! Task.Delay(TimeSpan.FromSeconds 30., token)
+                            with :? OperationCanceledException ->
+                                Interlocked.Exchange(&sawCancel.[0], 1) |> ignore
+                            return true
+                        }) ]
+                }
+            let ex = awaitFault (v people.Head CancellationToken.None)
+            Expect.equal ex.Message "boom" "the exception of the lowest-index check"
+            Expect.equal sawCancel.[0] 1 "the other check saw the cancellation"
+        }
+
+        test "validateAsyncCt equals the synchronous validator on every person (token-aware checks that never fail)" {
+            let v =
+                createAsyncValidatorFor<Person>() {
+                    validate (fun p -> p.name) [ isNotEmptyOrWhitespace ]
+                    validate (fun p -> p.age) [ isGreaterThanOrEqualTo 0; isLessThan 150 ]
+                    validateAsyncCt (fun p -> p.email) [ satisfiesAsyncCt "emailFree" "E-mail already used" (fun e token ->
+                        task {
+                            do! Task.Delay(1, token)
+                            return e <> "taken@x.com"
+                        }) ]
+                    validate (fun p -> p.email) [ isNotEmpty ]
+                }
+            // the async rule order differs from `syncValidator` (isNotEmpty is declared last here), so compare as sets of errors per property
+            for p in people do
+                let sortKey (i: ValidationItem) = i.property, i.errorCode
+                let sync = match syncValidator p with Ok -> [] | Errors e -> e |> List.sortBy sortKey
+                let asyn = match v p CancellationToken.None |> await with Ok -> [] | Errors e -> e |> List.sortBy sortKey
+                Expect.equal asyn sync $"person {p}"
+        }
+
+        test "validateRequiredAsyncCt / validateUnrequiredAsyncCt: None fails / passes without running the check, Some runs it with the token" {
+            let ran = [| 0 |]
+            let check = satisfiesAsyncCt "len" "too short" (fun (c: string) token ->
+                            task {
+                                do! Task.Delay(1, token)
+                                Interlocked.Increment(&ran.[0]) |> ignore
+                                return c.Length > 2
+                            })
+            let required = createAsyncValidatorFor<Maybe>() { validateRequiredAsyncCt (fun m -> m.code) [ check ] }
+            let optional = createAsyncValidatorFor<Maybe>() { validateUnrequiredAsyncCt (fun m -> m.code) [ check ] }
+            let run (v: AsyncValidator<Maybe>) m = v m CancellationToken.None |> await
+            Expect.isTrue (match run required { code = None } with Errors [ e ] -> e.errorCode = "validatorRequired" | _ -> false) "required None"
+            Expect.equal (run optional { code = None }) Ok "optional None"
+            Expect.equal ran.[0] 0 "no check ran for None"
+            Expect.equal (run required { code = Some "abcd" }) Ok "required Some ok"
+            Expect.isTrue (match run optional { code = Some "ab" } with Errors [ e ] -> e.errorCode = "len" | _ -> false) "optional Some fails"
+            Expect.equal ran.[0] 2 "both Some values ran the check"
+        }
+
+        test "withAsyncValidatorCt forwards the token to the nested validator, and prefixes the path" {
+            let nested =
+                createAsyncValidatorFor<Line>() {
+                    validateAsyncCt (fun l -> l.sku) [ satisfiesAsyncCt "slow" "x" (fun _ token ->
+                        task {
+                            do! Task.Delay(TimeSpan.FromSeconds 30., token)
+                            return true
+                        }) ]
+                }
+            let outer = createAsyncValidatorFor<Order>() { validateAsyncCt (fun o -> o.items) [ eachItemWithAsync 2 nested ] }
+            use cts = new CancellationTokenSource()
+            let t = outer { id = 1; items = [ { sku = "a"; qty = 1 } ] } cts.Token
+            cts.CancelAfter 100
+            Expect.isTrue (awaitFault t :? OperationCanceledException) "nested check cancelled"
+
+            let child = createAsyncValidatorFor<Line>() { validate (fun l -> l.sku) [ isNotEmpty ] }
+            let withChild = withAsyncValidatorCt child "line" { sku = ""; qty = 1 } CancellationToken.None |> await
+            Expect.isTrue (match withChild with Errors [ e ] -> e.property = "line.sku" | _ -> false) "prefixed"
+        }
+    ]
