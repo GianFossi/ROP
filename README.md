@@ -1204,7 +1204,7 @@ Contributions and discussion: <https://github.com/GianFossi/ROP/issues>.
 
 ## 14. Changelog
 
-### 1.3.0 (unreleased)
+### 1.3.0
 
 This release only adds; code written against 1.2.x compiles unchanged.
 

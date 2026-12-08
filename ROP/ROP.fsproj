@@ -10,7 +10,7 @@
     <Product>Ganfoss ROP</Product>
     <Copyright>Copyright © Gian-Luca ANFOSSI</Copyright>
     <PackageId>Ganfoss.ROP</PackageId>
-    <Version>1.2.2</Version>
+    <Version>1.3.0</Version>
     <Description>An F# library implementing Railway-Oriented Programming around a custom Returns type that tracks warnings alongside success values.</Description>
     <PackageTags>fsharp;railway-oriented-programming;functional;validation;result</PackageTags>
     <PackageLicenseFile>LICENSE</PackageLicenseFile>
