@@ -13,13 +13,14 @@
 // 08/07/2026: Overall check, missing features implemented and bugs fixed.
 // 08/12/2026: Standard file header and code comments.
 // 08/12/2026: Completed the XML documentation (summary, parameters and return value).
+// 08/12/2026: Module Choice moved to ROP.Extensions, the only namespace opened automatically.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
 /// <summary>
 /// Contains error propagation functions and a computation expression builder for Railway-Oriented-Programming (ROP).
 /// </summary>
-namespace ROP
+namespace ROP.Extensions
 
 /// <summary>
 /// Additional operations on Choice (from FSharpPlus: https://github.com/fsprojects/FSharpPlus/blob/master/src/FSharpPlus/Extensions/Choice.fs).

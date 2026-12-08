@@ -19,7 +19,7 @@ Every `fsharp` block below is a complete script: it is extracted and executed by
 
 ## 1. First steps
 
-Install the package as described in [Installation](../README.md#1-installation).
+Install the package as described in [Installation](../README.md#1-installation). The additions to `Result`, `Choice` and `Option` are then available without any `open`; `Returns` and the builders need `open ROP`.
 
 A function that can fail returns a `Returns<'T,'Message>`:
 
@@ -156,6 +156,25 @@ let segment pressure drop =
     else Returns.ok outlet
 
 printfn "%A" ([ 3.0; 4.0; 2.0 ] |> Returns.foldSteps segment 10.0)   // Success (1.0, ["low pressure"])
+```
+
+### The same on a plain `Result`
+
+When no warnings are needed, the `Result` and `Option` additions work without any `open`:
+
+```fsharp
+let parse (text: string) =
+    match System.Int32.TryParse text with
+    | true, n -> Ok n
+    | _ -> Error $"'{text}' is not a number"
+
+// Stop at the first bad item, or report them all.
+printfn "%A" (Result.traverseList parse [ "1"; "x"; "y" ])
+printfn "%A" (Result.traverseListAll parse [ "1"; "x"; "y" ])
+
+// A condition on the value, and a string that may be blank.
+printfn "%A" (parse "-3" |> Result.require (fun n -> n > 0) "must be positive")
+printfn "%A" (Option.ofString "   ")
 ```
 
 ## 5. Validating records
@@ -383,25 +402,32 @@ For loops that run millions of times, do not use `Returns` inside the loop: see 
 
 ## 9. Name conflicts with FSharp.Core 8 and later
 
-`open ROP` and `open ROP.Validation` bring names that FSharp.Core also defines. The list below was checked against FSharp.Core 8.0.100, 9.0.201, 10.0.100 and 11.0.101: it is the same for all of them.
+The library adds to the FSharp.Core modules `Result` and `Option` (and defines a `Choice` module) as soon as the package is referenced, because `ROP.Extensions` is opened automatically. One name still clashes, in validation code. The list below was checked against FSharp.Core 8.0.100, 9.0.201, 10.0.100 and 11.0.101: it is the same for all of them.
 
-| Name | After | What you get | Same behaviour? | What to do |
-| --- | --- | --- | --- | --- |
-| `Result.isOk`, `isError`, `defaultValue`, `defaultWith`, `toOption`, `mapError` | `open ROP` | the ROP copy | yes: same signature, and the test suite checks the same results | nothing; these copies are deprecated and will be removed in 2.0 |
-| `Result.fold` | `open ROP` | `ROP.Result.fold`, which folds a **sequence** of results | **no**: different signature | write `Microsoft.FSharp.Core.Result.fold` |
-| `Ok` | `open ROP.Validation` | the `Ok` case of `ValidationState` | **no**: `Ok 1` does not compile | write `Result.Ok` and `Result.Error` |
+| Name | When | What you get | What to do |
+| --- | --- | --- | --- |
+| `Ok` | after `open ROP.Validation` | the `Ok` case of `ValidationState`: `Ok 1` does not compile | write `Result.Ok` and `Result.Error` |
 
-The other functions of `Result` are not hidden: `map`, `bind`, `iter`, `exists`, `foldBack` and so on remain FSharp.Core's, next to the ROP additions. The `Option` module of ROP has no name in common with FSharp.Core's.
+All functions of FSharp.Core's `Result` and `Option` are the standard ones.
+
+ROP used to duplicate some of them. The copies were removed; your calls do not change and resolve to FSharp.Core:
+
+| Removed from ROP | In FSharp.Core since |
+| --- | --- |
+| `Result.mapError` | 4.1.0 |
+| `Result.isOk`, `isError`, `defaultValue`, `defaultWith`, `toOption` | 6.0.6 |
+
+`Result.fold` is also FSharp.Core's: ROP's fold over a sequence of results is now called `Result.foldSeq`.
+
+An assembly compiled against the 1.3.0 package that uses these modules must be recompiled.
 
 ```fsharp
-open ROP
-
 let one : Result<int, string> = Ok 1
 
-// ROP's fold: accumulate over a sequence of results.
-let total = [ Ok 1; Ok 2 ] |> Result.fold (+) (Ok 0 : Result<int, string>)
+// ROP's addition: accumulate over a sequence of results.
+let total = [ Ok 1; Ok 2 ] |> Result.foldSeq (+) (Ok 0 : Result<int, string>)
 // FSharp.Core's fold: apply the folder to the value of one result.
-let single = Microsoft.FSharp.Core.Result.fold (fun state x -> state + x) 10 one
+let single = Result.fold (fun state x -> state + x) 10 one
 
 printfn "%A %d" total single   // Ok 3 11
 ```
@@ -444,6 +470,9 @@ Every public function and builder operation, generated from the code by [`Genera
 | `ofPair` | `pair: bool * 'T`<br>`-> 'T option` | `pair`: Pair of bool and value. | `Some` if bool is `true`, `None` otherwise. | Converts pair of bool and value to Option. |
 | `either` | `fSome: ('a -> 'b)`<br>`fNone: (unit -> 'b)`<br>`source: 'a option`<br>`-> 'b` | `fSome`: Function to be applied to source, if it contains a Some value.<br>`fNone`: Function to be invoked, if the source is None.<br>`source`: The source value, containing a Some or a None. | The result of applying either function. | Extracts a value from either side of an Option, for parity with `Returns.either`/`Result.either`/`Choice.either`. |
 | `ignore` | `source: 'T option`<br>`-> unit option` | `source`: The option value. | `Some ()` if the option is `Some`, `None` otherwise. | Ignores the value inside the option, if any. |
+| `traverseList` | `mapping: ('T -> 'U option)`<br>`items: 'T list`<br>`-> 'U list option` | `mapping`: The function applied to each item.<br>`items`: The input items. | `Some` with the values in input order, or `None`. | Applies a function returning an option to every item; the result is `Some` only if every item gives `Some`. Stops at the first `None`. |
+| `sequenceList` | `sources: 'T option list`<br>`-> 'T list option` | `sources`: The options to combine. | `Some` with the values in input order if all are `Some`, otherwise `None`. | Turns a list of options into an option of the list. |
+| `ofString` | `value: string`<br>`-> string option` | `value`: The string, possibly `null`. | `None` for `null`, empty or white-space strings; otherwise `Some value`, unchanged. | Turns a string with no content into `None`. |
 
 ### `Choice`
 
@@ -468,21 +497,15 @@ Every public function and builder operation, generated from the code by [`Genera
 
 | Function | Signature | Input | Output | Purpose |
 | --- | --- | --- | --- | --- |
-| `defaultValue` | `value: 'T`<br>`source: Result<'T,'Error>`<br>`-> 'T` | `value`: The default value to be used in case of Erroro status.<br>`source`: The input `Result` type. | The Ok value, or `value` when the input is an Error. | Takes a `Result` container and extracts the Ok value or use the supplied default value when it's an Error. |
-| `defaultWith` | `compensation: ('Error -> 'T)`<br>`source: Result<'T,'Error>`<br>`-> 'T` | `compensation`: The default value to be used in case of Erroro status.<br>`source`: The input `Result` type. | The Ok value, or the result of applying `compensation` to the error when the input is an Error. | Takes a `Result` container and extracts the Ok value or use the supplied function value to get a default value when it's an Error. |
 | `valueOrFailwith` | `source: Result<'T,'Error>`<br>`-> 'T` | `source`: The input `Returns` (result) type. | The Ok value. | Takes a `Result` container and extract its Value in case of Success. Otherwise, raise/throw an exception with the list of Failure Messages associated to the Failure status. |
 | `tryCatch` | `f: ('T -> 'U)`<br>`value: 'T`<br>`-> Result<'U,exn>` | `f`: The supplied function (that may fail raising an exceptions).<br>`value`: The argument value of the supplied function. | An Ok of the function's result, or an Error carrying the caught exception. | Creates a safe version of the supplied function, which returns a Result instead of throwing exceptions. |
 | `protect` | `f: ('T -> 'U)`<br>`value: 'T`<br>`-> Result<'U,exn>` | `f`: The supplied function (that may fail raising an exceptions).<br>`value`: The argument value of the supplied function. | An Ok of the function's result, or an Error carrying the caught exception. | Creates a safe version of the supplied function, which returns a Result instead of throwing exceptions. |
 | `(\|Pass\|Fail\|)` | `source: Result<'T,'Error>`<br>`-> Choice<'T,'Error>` | `source`: The input `Result` type. | `Pass value` for Ok; `Fail msgs` for Error. | Takes a `Result` container container and transfor it into an Active Pattern result (\|Pass\|Fail\|). |
-| `isOk` | `source: Result<'T,'Error>`<br>`-> bool` | `source`: The input `Result` type. | Returns True if the input `Result` container is Ok, otherwise False if it is a Error. | Takes a `Result` container and check if it is Ok. |
-| `isError` | `source: Result<'T,'Error>`<br>`-> bool` | `source`: The input `Result` type. | Returns True if the input `Result` container is a Error, otherwise False if it is Ok. | Takes a `Result` container and check if it is an Error. |
-| `toOption` | `source: Result<'T,'Error>`<br>`-> 'T option` | `source`: The input `Result` type. | `Some value` for Ok; `None` for Error (the error value is discarded). | Converts a `Result` container into a Option container. |
 | `ofOption` | `errorMesssage: 'Error`<br>`option: Option<'T>`<br>`-> Result<'T,'Error>` | `errorMesssage`: The error to use when the option is `None`.<br>`option`: The input option type. | An Ok of the option's value when `Some`; otherwise an Error carrying `errorMesssage`. | Creates a `Result` container from a Option. |
 | `toChoice` | `source: Result<'T,'Error>`<br>`-> Choice<'T,'Error>` | `source`: The input `Result` type. | `Choice1Of2 value` for Ok; `Choice2Of2 error` for Error. | Converts a `Result` container into a Choice container. |
 | `ofChoice` | `source: Choice<'T,'Error>`<br>`-> Result<'T,'Error>` | `source`: The input choice type: Choice1Of2 for Ok, Choice2Of2 for Error. | An Ok wrapping the Choice1Of2 value, or an Error wrapping the Choice2Of2 value. | Creates a `Result` container from a Choice. |
 | `either` | `fOk: ('T -> 'a)`<br>`fError: ('Error -> 'a)`<br>`source: Result<'T,'Error>`<br>`-> 'a` | `fOk`: Function to be applied to source, if it contains an Ok value.<br>`fError`: Function to be applied to source, if it contains an Error value.<br>`source`: The input `Result` type. | The result of applying either functions. | Takes an input `Result` container, and: if it is a Ok, maps its Ok Value with the given "fOk" function; if it is a Error, maps it Error Messages with the given "fError" function. |
 | `apply` | `wrappedOkFunction: Result<('T -> 'U),'Error>`<br>`source: Result<'T,'Error>`<br>`-> Result<'U,'Error>` | `wrappedOkFunction`: The function wrapped in an Ok or an Error.<br>`source`: The input `Result` type. | An Ok of the function applied to the value, or the first `Error` if either the function or the value is `Error`. | Takes a given function ( 'T -&gt; 'U ) [already wrapped inside a Ok or Error `Result` container] and an input `Result` container, then: if both the `Result` containers are a Ok, maps the given Ok Value, with the given "okFunction" function otherwise the existing error messages of one of the two function and input `Result` containers container is propagated. |
-| `mapError` | `conversionFunction: ('Error1 -> 'Error2)`<br>`source: Result<'T,'Error1>`<br>`-> Result<'T,'Error2>` | `conversionFunction`: The conversion function (common for both the Warning and Error Message).<br>`source`: The input `Result` type. | The Ok value untouched, or an Error with its value transformed by `conversionFunction`. | Maps the given function over all existing warning and failure messages of a `Result` (result) container (if any). It works as a sort of Trasformation/Conversion Function of the warning and failure message type. |
 | `bimap` | `errorMapper: ('Error1 -> 'Error2)`<br>`okMapper: ('T1 -> 'T2)`<br>`source: Result<'T1,'Error1>`<br>`-> Result<'T2,'Error2>` | `errorMapper`: Function applied to the Error value.<br>`okMapper`: Function applied to the Ok value.<br>`source`: The input `Result` type. | The same case (Ok/Error), with its payload transformed by the matching mapper. | Maps both sides of a `Result` in a single call: the Ok value with `okMapper`, or the Error value with `errorMapper`. |
 | `bindError` | `binder: ('Error1 -> Result<'T,'Error2>)`<br>`source: Result<'T,'Error1>`<br>`-> Result<'T,'Error2>` | `binder`: A function that takes the error and transforms it into a new Result (possibly recovering into an Ok).<br>`source`: The source input value. | The original Ok, or the result of applying `binder` to the error. | If the input is Ok, leaves it unchanged; otherwise maps the Error value through `binder`, which may itself turn the failure back into an Ok (e.g. a fallback/retry/recovery value). This is the Error-side counterpart of `Result.bind` (which only ever chains on the Ok side). |
 | `catch` | `source: Result<'T,'Error1>`<br>`f: ('Error1 -> Result<'T,'Error2>)`<br>`-> Result<'T,'Error2>` | `source`: The source input value.<br>`f`: A function that takes the error and transforms it into a new Result (possibly recovering into an Ok). | The original Ok, or the result of applying `f` to the error. | Like `bindError` but with flipped arguments, convenient for piping: `source \|> Result.catch recover`. |
@@ -497,7 +520,7 @@ Every public function and builder operation, generated from the code by [`Genera
 | `zip3With` | `combiner: ('Error -> 'Error -> 'Error)`<br>`source1: Result<'T1,'Error>`<br>`source2: Result<'T2,'Error>`<br>`source3: Result<'T3,'Error>`<br>`-> Result<('T1 * 'T2 * 'T3),'Error>` | `combiner`: Combines two Error values into one; applied pairwise when two or more sides fail.<br>`source1`: The first input `Result`.<br>`source2`: The second input `Result`.<br>`source3`: The third input `Result`. | An Ok of the tupled values, the single Error when only one side failed, or the combined Errors when two or more failed. | Three-argument version of `zipWith`. |
 | `flatten` | `source: Result<Result<'T,'Error>,'Error>`<br>`-> Result<'T,'Error>` | `source`: The nested Results. | A single Ok of the value when it was nested with OKs, or the Error. | Flattens two nested Results. |
 | `merge` | `addSuccess: ('T1 -> 'T2 -> 'T3)`<br>`addFailure: ('Error -> 'Error -> 'Error)`<br>`source1: Result<'T1,'Error>`<br>`source2: Result<'T2,'Error>`<br>`-> Result<'T3,'Error>` | `addSuccess`: The given function that define the mergin operation on success values.<br>`addFailure`: The given function that define the mergin operation on erro messages.<br>`source1`: The first input `Result` type.<br>`source2`: The second input `Result` type. | The merged Ok, the merged Error, or whichever single Error applies. | Takes two input `Result` container, then: If both the `Result` containers are a Ok, apply the given merging function on the Ok Value of the two inputs. If both the `Result` containers are a Error, apply the given merging function on the Error Value of the two inputs. Otherwise the existing error messages of one of the two function and input `Returns` (result) container are propagated. |
-| `fold` | `folder: ('State -> 'T -> 'State)`<br>`state: Result<'State,'Error>`<br>`sources: Result<'T,'Error> seq`<br>`-> Result<'State,'Error>` | `folder`: Combines the running Ok state with each element's Ok value.<br>`state`: The initial (seed) `Result` value the fold starts from.<br>`sources`: The sequence of `Result` values to fold over. | The final accumulated Ok, or the first Error encountered. | Folds a sequence of `Result` values into a single running `Result`, combining Ok values with `folder` and short-circuiting (keeping only the FIRST error encountered, subsequent errors are discarded) on the first Error. |
+| `foldSeq` | `folder: ('State -> 'T -> 'State)`<br>`state: Result<'State,'Error>`<br>`sources: Result<'T,'Error> seq`<br>`-> Result<'State,'Error>` | `folder`: Combines the running Ok state with each element's Ok value.<br>`state`: The initial (seed) `Result` value the fold starts from.<br>`sources`: The sequence of `Result` values to fold over. | The final accumulated Ok, or the first Error encountered. | Folds a sequence of `Result` values into a single running `Result`, combining Ok values with `folder` and short-circuiting (keeping only the FIRST error encountered, subsequent errors are discarded) on the first Error. |
 | `foldList` | `folder: ('State -> 'T -> 'State)`<br>`state: Result<'State,'Error list>`<br>`sources: Result<'T,'Error list> seq`<br>`-> Result<'State,'Error list>` | `folder`: Combines the running Ok state with each element's Ok value.<br>`state`: The initial (seed) `Result` value the fold starts from.<br>`sources`: The sequence of `Result` values (with list-typed errors) to fold over. | The final accumulated Ok, or an Error with every error list concatenated, in order. | Variant of fold for Result with list-typed errors that accumulates all errors across failures, rather than keeping only the first error encountered. |
 | `eitherTee` | `fOk: ('T -> unit)`<br>`fError: ('Error -> unit)`<br>`source: Result<'T,'Error>`<br>`-> Result<'T,'Error>` | `fOk`: Side-effecting function invoked with the value on Ok.<br>`fError`: Side-effecting function invoked with the error on Error.<br>`source`: The input `Result` type. | The original `source`, unchanged. | Takes an input `Result` container, and: if it is a Ok, it executes the given Ok function ('T -&gt; unit) on the Ok Value. if it is a Error, it executes the given Error function ('Error -&gt; unit) on the error messages. NOTE: the input `Returns` (result) containe is propagated unchanged. |
 | `successTee` | `fOk: ('T -> unit)`<br>`source: Result<'T,'Error>`<br>`-> Result<'T,'Error>` | `fOk`: Side-effecting function invoked with the value on Ok; ignored on Error.<br>`source`: The input `Result` type. | The original `source`, unchanged. | Takes an input `Result` container and executes the given ok function on the (Success) Value and on its warning messages only. NOTE: the input `Result` container is propagated unchanged. |
@@ -511,6 +534,10 @@ Every public function and builder operation, generated from the code by [`Genera
 | `unzip` | `source: Result<('T1 * 'T2),'Error>`<br>`-> Result<'T1,'Error> * Result<'T2,'Error>` | `source`: A Result wrapping a tuple. | A tuple of two Results: both Ok (one per component) if the source was Ok, or the same Error duplicated into both positions if the source was an Error. | The inverse of `zip`: splits a Result of a pair into a pair of Results. |
 | `unzip3` | `source: Result<('T1 * 'T2 * 'T3),'Error>`<br>`-> Result<'T1,'Error> * Result<'T2,'Error> * Result<'T3,'Error>` | `source`: A Result wrapping a 3-tuple. | A 3-tuple of Results: all Ok (one per component) if the source was Ok, or the same Error duplicated into all three positions if the source was an Error. | Three-argument version of `unzip`. |
 | `ignore` | `source: Result<'T,'Error>`<br>`-> Result<unit,'Error>` | `source`: The Result whose value should be discarded. | `Ok ()` if `source` is Ok; otherwise the original Error. | Discards the Ok value, keeping only whether the Result succeeded or its error. |
+| `traverseList` | `mapping: ('T -> Result<'U,'Error>)`<br>`items: 'T list`<br>`-> Result<'U list,'Error>` | `mapping`: The function applied to each item.<br>`items`: The input items. | Ok with the values in input order, or the first Error. | Applies a function returning a `Result` to every item and collects the values, stopping at the first Error: the following items are not evaluated. |
+| `sequenceList` | `sources: Result<'T,'Error> list`<br>`-> Result<'T list,'Error>` | `sources`: The results to combine. | Ok with the values in input order, or the first Error. | Turns a list of results into a result of the list; the first Error wins. |
+| `traverseListAll` | `mapping: ('T -> Result<'U,'Error>)`<br>`items: 'T list`<br>`-> Result<'U list,'Error list>` | `mapping`: The function applied to each item.<br>`items`: The input items. | Ok with the values in input order, or Error with every error in input order. | Applies a function returning a `Result` to every item and reports all the errors: every item is evaluated, even after a failure. |
+| `require` | `predicate: ('T -> bool)`<br>`error: 'Error`<br>`source: Result<'T,'Error>`<br>`-> Result<'T,'Error>` | `predicate`: The condition the Ok value must satisfy.<br>`error`: The error used when the condition is false.<br>`source`: The input result. | The input when it is an Error or satisfies the condition; otherwise `Error error`. | Turns an Ok whose value does not satisfy a condition into an Error. |
 
 ### `Result.Operators`
 

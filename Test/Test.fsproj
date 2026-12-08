@@ -11,6 +11,8 @@
     <Compile Include="Concurrency.fs" />
     <Compile Include="ValidationAsync.fs" />
     <Compile Include="Properties.fs" />
+    <Compile Include="AutoOpen.fs" />
+    <Compile Include="Extensions.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
 

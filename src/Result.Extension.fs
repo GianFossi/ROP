@@ -14,15 +14,18 @@
 // 07/07/2026: NuGet package publishing.
 // 08/07/2026: Overall check, missing features implemented and bugs fixed.
 // 08/12/2026: Duplicates of FSharp.Core Result functions marked as deprecated.
+// 08/12/2026: Commented out defaultValue, defaultWith, isOk, isError, toOption and mapError: FSharp.Core has them.
 // 08/12/2026: Standard file header and code comments.
 // 08/12/2026: Completed the XML documentation (summary, parameters and return value).
+// 08/12/2026: Module Result moved to ROP.Extensions, the only namespace opened automatically. fold renamed foldSeq.
+// 08/12/2026: Added traverseList, sequenceList, traverseListAll and require.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
 /// <summary>
 /// Contains error propagation functions and a computation expression builder for Railway-Oriented-Programming (ROP).
 /// </summary>
-namespace ROP
+namespace ROP.Extensions
 
 open System
 
@@ -34,27 +37,31 @@ module Result =
 
     // -------------------------------------------------------------------------------------- //
 
-    /// <summary>
-    /// Takes a <c>Result</c> container and extracts the Ok value or use the supplied default value when it's an Error.
-    /// </summary>
-    /// <remarks>
-    /// <para><b>Deprecated:</b> duplicates <c>FSharp.Core.Result.defaultValue</c> (FSharp.Core 8+), with identical behaviour. Prefer FSharp.Core's; planned for removal in 2.0.</para>
-    /// </remarks>
-    /// <param name="value">The default value to be used in case of Erroro status.</param>
-    /// <param name="source">The input <c>Result</c> type.</param>
-    /// <returns>The Ok value, or <paramref name="value"/> when the input is an Error.</returns>
-    let defaultValue (value:'T) (source: Result<'T,'Error>) : 'T = match source with Ok v -> v | _ -> value
+    // REMOVED 08/12/2026: `defaultValue` is provided by FSharp.Core since version 6.0.6 (same signature and behaviour).
+    // The former code is kept below only as a history of the changes.
+    // /// <summary>
+    // /// Takes a <c>Result</c> container and extracts the Ok value or use the supplied default value when it's an Error.
+    // /// </summary>
+    // /// <remarks>
+    // /// <para><b>Deprecated:</b> duplicates <c>FSharp.Core.Result.defaultValue</c> (FSharp.Core 8+), with identical behaviour. Prefer FSharp.Core's; planned for removal in 2.0.</para>
+    // /// </remarks>
+    // /// <param name="value">The default value to be used in case of Erroro status.</param>
+    // /// <param name="source">The input <c>Result</c> type.</param>
+    // /// <returns>The Ok value, or <paramref name="value"/> when the input is an Error.</returns>
+    // let defaultValue (value:'T) (source: Result<'T,'Error>) : 'T = match source with Ok v -> v | _ -> value
 
-    /// <summary>
-    /// Takes a <c>Result</c> container and extracts the Ok value or use the supplied function value to get a default value when it's an Error.
-    /// </summary>
-    /// <remarks>
-    /// <para><b>Deprecated:</b> duplicates <c>FSharp.Core.Result.defaultWith</c> (FSharp.Core 8+), with identical behaviour. Prefer FSharp.Core's; planned for removal in 2.0.</para>
-    /// </remarks>
-    /// <param name="compensation">The default value to be used in case of Erroro status.</param>
-    /// <param name="source">The input <c>Result</c> type.</param>
-    /// <returns>The Ok value, or the result of applying <paramref name="compensation"/> to the error when the input is an Error.</returns>
-    let defaultWith (compensation: 'Error->'T) (source: Result<'T,'Error>) : 'T = match source with Ok v -> v | Error e -> compensation e
+    // REMOVED 08/12/2026: `defaultWith` is provided by FSharp.Core since version 6.0.6 (same signature and behaviour).
+    // The former code is kept below only as a history of the changes.
+    // /// <summary>
+    // /// Takes a <c>Result</c> container and extracts the Ok value or use the supplied function value to get a default value when it's an Error.
+    // /// </summary>
+    // /// <remarks>
+    // /// <para><b>Deprecated:</b> duplicates <c>FSharp.Core.Result.defaultWith</c> (FSharp.Core 8+), with identical behaviour. Prefer FSharp.Core's; planned for removal in 2.0.</para>
+    // /// </remarks>
+    // /// <param name="compensation">The default value to be used in case of Erroro status.</param>
+    // /// <param name="source">The input <c>Result</c> type.</param>
+    // /// <returns>The Ok value, or the result of applying <paramref name="compensation"/> to the error when the input is an Error.</returns>
+    // let defaultWith (compensation: 'Error->'T) (source: Result<'T,'Error>) : 'T = match source with Ok v -> v | Error e -> compensation e
 
     // -------------------------------------------------------------------------------------- //
 
@@ -110,46 +117,52 @@ module Result =
 
     // -------------------------------------------------------------------------------------- //
 
-    /// <summary>
-    /// Takes a <c>Result</c> container and check if it is Ok.
-    /// </summary>
-    /// <remarks>
-    /// <para><b>Deprecated:</b> duplicates <c>FSharp.Core.Result.isOk</c> (FSharp.Core 8+), with identical behaviour. Prefer FSharp.Core's; planned for removal in 2.0.</para>
-    /// </remarks>
-    /// <param name="source">The input <c>Result</c> type.</param>
-    /// <returns>Returns True if the input <c>Result</c> container is Ok, otherwise False if it is a Error.</returns>
-    let isOk (source: Result<'T,'Error>) : bool =
-        match source with
-        | Ok _ -> true
-        | _ -> false
+    // REMOVED 08/12/2026: `isOk` is provided by FSharp.Core since version 6.0.6 (same signature and behaviour).
+    // The former code is kept below only as a history of the changes.
+    // /// <summary>
+    // /// Takes a <c>Result</c> container and check if it is Ok.
+    // /// </summary>
+    // /// <remarks>
+    // /// <para><b>Deprecated:</b> duplicates <c>FSharp.Core.Result.isOk</c> (FSharp.Core 8+), with identical behaviour. Prefer FSharp.Core's; planned for removal in 2.0.</para>
+    // /// </remarks>
+    // /// <param name="source">The input <c>Result</c> type.</param>
+    // /// <returns>Returns True if the input <c>Result</c> container is Ok, otherwise False if it is a Error.</returns>
+    // let isOk (source: Result<'T,'Error>) : bool =
+    //     match source with
+    //     | Ok _ -> true
+    //     | _ -> false
 
-    /// <summary>
-    /// Takes a <c>Result</c> container and check if it is an Error.
-    /// </summary>
-    /// <remarks>
-    /// <para><b>Deprecated:</b> duplicates <c>FSharp.Core.Result.isError</c> (FSharp.Core 8+), with identical behaviour. Prefer FSharp.Core's; planned for removal in 2.0.</para>
-    /// </remarks>
-    /// <param name="source">The input <c>Result</c> type.</param>
-    /// <returns>Returns True if the input <c>Result</c> container is a Error, otherwise False if it is Ok.</returns>
-    let isError (source: Result<'T,'Error>) : bool =
-        match source with
-        | Error _ -> true
-        | _ -> false
+    // REMOVED 08/12/2026: `isError` is provided by FSharp.Core since version 6.0.6 (same signature and behaviour).
+    // The former code is kept below only as a history of the changes.
+    // /// <summary>
+    // /// Takes a <c>Result</c> container and check if it is an Error.
+    // /// </summary>
+    // /// <remarks>
+    // /// <para><b>Deprecated:</b> duplicates <c>FSharp.Core.Result.isError</c> (FSharp.Core 8+), with identical behaviour. Prefer FSharp.Core's; planned for removal in 2.0.</para>
+    // /// </remarks>
+    // /// <param name="source">The input <c>Result</c> type.</param>
+    // /// <returns>Returns True if the input <c>Result</c> container is a Error, otherwise False if it is Ok.</returns>
+    // let isError (source: Result<'T,'Error>) : bool =
+    //     match source with
+    //     | Error _ -> true
+    //     | _ -> false
 
     // -------------------------------------------------------------------------------------- //
 
-    /// <summary>
-    /// Converts a <c>Result</c> container into a Option container.
-    /// </summary>
-    /// <remarks>
-    /// <para><b>Deprecated:</b> duplicates <c>FSharp.Core.Result.toOption</c> (FSharp.Core 8+), with identical behaviour. Prefer FSharp.Core's; planned for removal in 2.0.</para>
-    /// </remarks>
-    /// <param name="source">The input <c>Result</c> type.</param>
-    /// <returns><c>Some value</c> for Ok; <c>None</c> for Error (the error value is discarded).</returns>
-    let toOption (source: Result<'T,'Error>) : 'T option =
-        match source with
-        | Ok x    -> Some x
-        | Error _ -> None
+    // REMOVED 08/12/2026: `toOption` is provided by FSharp.Core since version 6.0.6 (same signature and behaviour).
+    // The former code is kept below only as a history of the changes.
+    // /// <summary>
+    // /// Converts a <c>Result</c> container into a Option container.
+    // /// </summary>
+    // /// <remarks>
+    // /// <para><b>Deprecated:</b> duplicates <c>FSharp.Core.Result.toOption</c> (FSharp.Core 8+), with identical behaviour. Prefer FSharp.Core's; planned for removal in 2.0.</para>
+    // /// </remarks>
+    // /// <param name="source">The input <c>Result</c> type.</param>
+    // /// <returns><c>Some value</c> for Ok; <c>None</c> for Error (the error value is discarded).</returns>
+    // let toOption (source: Result<'T,'Error>) : 'T option =
+    //     match source with
+    //     | Ok x    -> Some x
+    //     | Error _ -> None
 
     /// <summary>
     /// Creates a <c>Result</c> container from a Option.
@@ -254,23 +267,25 @@ module Result =
 
     // -------------------------------------------------------------------------------------- //
 
-    /// <summary>
-    /// Maps the given function over all existing warning and failure messages of a <c>Result</c> (result) container (if any).
-    /// It works as a sort of Trasformation/Conversion Function of the warning and failure message type.
-    /// </summary>
-    /// <remarks>
-    /// <para><b>Deprecated:</b> duplicates <c>FSharp.Core.Result.mapError</c> (FSharp.Core 8+), with identical behaviour. Prefer FSharp.Core's; planned for removal in 2.0.</para>
-    /// </remarks>
-    /// <param name="conversionFunction">The conversion function (common for both the Warning and Error Message).</param>
-    /// <param name="source">The input <c>Result</c> type.</param>
-    /// <returns>The Ok value untouched, or an Error with its value transformed by <paramref name="conversionFunction"/>.</returns>
-    let mapError (conversionFunction: 'Error1 -> 'Error2) (source: Result<'T,'Error1>) =
-        match source with
-        | Ok x -> Ok x
-        | Error error ->
-            // Only the Error payload is transformed; the Ok case is passed straight through unchanged.
-            let error' = conversionFunction error
-            Error error'
+    // REMOVED 08/12/2026: `mapError` is provided by FSharp.Core since version 4.1.0 (same signature and behaviour).
+    // The former code is kept below only as a history of the changes.
+    // /// <summary>
+    // /// Maps the given function over all existing warning and failure messages of a <c>Result</c> (result) container (if any).
+    // /// It works as a sort of Trasformation/Conversion Function of the warning and failure message type.
+    // /// </summary>
+    // /// <remarks>
+    // /// <para><b>Deprecated:</b> duplicates <c>FSharp.Core.Result.mapError</c> (FSharp.Core 8+), with identical behaviour. Prefer FSharp.Core's; planned for removal in 2.0.</para>
+    // /// </remarks>
+    // /// <param name="conversionFunction">The conversion function (common for both the Warning and Error Message).</param>
+    // /// <param name="source">The input <c>Result</c> type.</param>
+    // /// <returns>The Ok value untouched, or an Error with its value transformed by <paramref name="conversionFunction"/>.</returns>
+    // let mapError (conversionFunction: 'Error1 -> 'Error2) (source: Result<'T,'Error1>) =
+    //     match source with
+    //     | Ok x -> Ok x
+    //     | Error error ->
+    //         // Only the Error payload is transformed; the Ok case is passed straight through unchanged.
+    //         let error' = conversionFunction error
+    //         Error error'
 
     /// <summary>
     /// Maps both sides of a <c>Result</c> in a single call: the Ok value with <paramref name="okMapper"/>,
@@ -533,13 +548,13 @@ module Result =
     /// <param name="state">The initial (seed) <c>Result</c> value the fold starts from.</param>
     /// <param name="sources">The sequence of <c>Result</c> values to fold over.</param>
     /// <returns>The final accumulated Ok, or the first Error encountered.</returns>
-    let inline fold (folder: 'State->'T->'State) (state: Result<'State,'Error>) (sources: Result<'T,'Error> seq) =
+    let inline foldSeq (folder: 'State->'T->'State) (state: Result<'State,'Error>) (sources: Result<'T,'Error> seq) =
         use e = sources.GetEnumerator()
         let mutable state = state
         while e.MoveNext() do
             let addSuccess stateOk currentOk = folder stateOk currentOk
             // Once failed, keep the FIRST error and ignore any subsequent one - this is what distinguishes
-            // plain `fold` from the error-accumulating `foldList` below.
+            // plain `foldSeq` from the error-accumulating `foldList` below.
             let addFailure stateError _currentError = stateError
             state <- merge addSuccess addFailure state e.Current
         state
@@ -778,6 +793,64 @@ module Result =
 
     // -------------------------------------------------------------------------------------- //
 
+    // ****************************************************************************************************** //
+    // TRAVERSALS AND POST-CONDITIONS
+    // ****************************************************************************************************** //
+
+    /// <summary>
+    /// Applies a function returning a <c>Result</c> to every item and collects the values, stopping at the first Error:
+    /// the following items are not evaluated.
+    /// </summary>
+    /// <param name="mapping">The function applied to each item.</param>
+    /// <param name="items">The input items.</param>
+    /// <returns>Ok with the values in input order, or the first Error.</returns>
+    let traverseList (mapping: 'T -> Result<'U,'Error>) (items: 'T list) : Result<'U list,'Error> =
+        // Values are consed and reversed once at the end, so the traversal stays linear and uses no stack.
+        let rec loop acc rest =
+            match rest with
+            | [] -> Ok (List.rev acc)
+            | head :: tail ->
+                match mapping head with
+                | Ok value -> loop (value :: acc) tail
+                | Error error -> Error error
+        loop [] items
+
+    /// <summary>Turns a list of results into a result of the list; the first Error wins.</summary>
+    /// <param name="sources">The results to combine.</param>
+    /// <returns>Ok with the values in input order, or the first Error.</returns>
+    let sequenceList (sources: Result<'T,'Error> list) : Result<'T list,'Error> =
+        traverseList (fun source -> source) sources
+
+    /// <summary>
+    /// Applies a function returning a <c>Result</c> to every item and reports <b>all</b> the errors: every item is
+    /// evaluated, even after a failure.
+    /// </summary>
+    /// <param name="mapping">The function applied to each item.</param>
+    /// <param name="items">The input items.</param>
+    /// <returns>Ok with the values in input order, or Error with every error in input order.</returns>
+    let traverseListAll (mapping: 'T -> Result<'U,'Error>) (items: 'T list) : Result<'U list,'Error list> =
+        let rec loop values errors rest =
+            match rest with
+            | [] ->
+                match errors with
+                | [] -> Ok (List.rev values)
+                | _ -> Error (List.rev errors)
+            | head :: tail ->
+                match mapping head with
+                | Ok value -> loop (value :: values) errors tail
+                | Error error -> loop values (error :: errors) tail
+        loop [] [] items
+
+    /// <summary>Turns an Ok whose value does not satisfy a condition into an Error.</summary>
+    /// <param name="predicate">The condition the Ok value must satisfy.</param>
+    /// <param name="error">The error used when the condition is false.</param>
+    /// <param name="source">The input result.</param>
+    /// <returns>The input when it is an Error or satisfies the condition; otherwise <c>Error error</c>.</returns>
+    let require (predicate: 'T -> bool) (error: 'Error) (source: Result<'T,'Error>) : Result<'T,'Error> =
+        match source with
+        | Ok value when not (predicate value) -> Error error
+        | _ -> source
+
     /// <summary>
     /// Infix/operator forms of the core <c>Result</c> combinators, auto-opened alongside the <c>Result</c> module.
     /// </summary>
@@ -927,6 +1000,12 @@ module Result =
 
 // -------------------------------------------------------------------------------------- //
 // -------------------------------------------------------------------------------------- //
+
+// The builder and the Check module stay in ROP: they are not opened automatically.
+namespace ROP
+
+open System
+open ROP.Extensions
 
 /// <summary>
 /// Computation-expression builder type that enables the <c>result { ... }</c> syntax, giving Railway-Oriented

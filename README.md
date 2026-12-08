@@ -11,7 +11,7 @@
 - test helpers;
 - stand-alone extensions for `Result`, `Choice` and `option`.
 
-**Current version: 1.3.0** (see the [Changelog](#14-changelog)). It targets .NET 8 (LTS) and .NET 10, and is released under the PolyForm Noncommercial License 1.0.0 (see [License](#15-license)).
+**Current version: 2.0.0** (see the [Changelog](#14-changelog)). It targets .NET 8 (LTS) and .NET 10, and is released under the PolyForm Noncommercial License 1.0.0 (see [License](#15-license)).
 
 This README is also the **user manual**:
 - **Part I** is for people using the library.
@@ -58,14 +58,15 @@ dotnet add package Ganfoss.ROP
 or, in a project file:
 
 ```xml
-<PackageReference Include="Ganfoss.ROP" Version="1.3.0" />
+<PackageReference Include="Ganfoss.ROP" Version="2.0.0" />
 ```
 
-Then open the namespaces you need:
+The `Result`, `Choice` and `Option` additions (namespace `ROP.Extensions`) are **opened automatically** in every project that references the package: they appear next to the FSharp.Core functions with no `open`. Everything else must be opened:
 
 | Namespace | Gives you |
 | --- | --- |
-| `open ROP` | the `Returns` type, the `Returns.*` functions, the `returns { }` builder, and the `Result`/`Choice`/`Option` extension modules |
+| *(automatic: `ROP.Extensions`)* | the `Result`/`Choice`/`Option` extension modules |
+| `open ROP` | the `Returns` type, the `Returns.*` functions, the `returns { }`, `returnsTask { }` and `result { }` builders, and the `Check` module |
 | `open ROP.Returns.Operators` | the operators `>>=`, `>=>`, `<=<`, `<!>`, `<*>`, `&&&`. **Not** brought in by `open ROP`, see [Pitfalls](#7-pitfalls) |
 | `open ROP.Validation` | the record-validation DSL (`createValidatorFor`, `validate`, `isGreaterThan`, ...) |
 | `open ROP.Testing` | assertion helpers for unit tests (`getOrFail`, `expectFailure`, ...) |
@@ -142,7 +143,7 @@ Each combinator follows a precise rule. Every result below was produced by runni
 | `traverseList id [a; ea; b; eb]`, `fold` | `Failure ["ea"; "eb"]` | every error; warnings are dropped |
 | `Returns.flatten (Returns.warn "outer" (Returns.warn "inner" 1))` | `Success (1, ["inner"; "outer"])` | like `>>=`: the inner warnings first |
 
-When the order matters to whoever reads the report, sort or group at the edge, for example with `summariseWarnings`, rather than relying on the composition style. Unifying these rules is planned for 2.0 (see [TODO](#13-todo-and-future-developments)).
+When the order matters to whoever reads the report, sort or group at the edge, for example with `summariseWarnings`, rather than relying on the composition style. Unifying these rules is planned for 3.0 (see [TODO](#13-todo-and-future-developments)).
 
 ### Design principles
 
@@ -378,12 +379,31 @@ It reports **exactly what the synchronous validator reports for the same checks*
 
 ### 5.12 Extensions for `Result`, `Choice` and `option`
 
-> **⚠️ Warning: some `Result.Extension` functions duplicate FSharp.Core and are deprecated.**
-> Since FSharp.Core 8 the standard `Result` module provides `isOk`, `isError`, `defaultValue`, `defaultWith`, `toOption` and `mapError`, plus `contains`, `count`, `exists`, `forall`, `fold`, `foldBack`, `iter`, `toList`, `toArray` and `toValueOption`.
-> ROP's own `Result.isOk`, `isError`, `defaultValue`, `defaultWith`, `toOption` and `mapError` behave **identically** (the test suite checks this against FSharp.Core on every target framework), so **new code should use the FSharp.Core ones**. They stay in the library only so that existing code keeps compiling, and are planned for removal in 2.0.
-> Because they live in a module also called `Result`, `open ROP` makes them **hide** the FSharp.Core functions of the same name. This is harmless for the six above. **But `ROP.Result.fold` is a different function**: it folds a *sequence* of `Result` values, so after `open ROP`, `Result.fold f state result` (the FSharp.Core meaning) no longer compiles. For a single value, use `Microsoft.FSharp.Core.Result.fold`, or `Returns.foldValue` for a `Returns`.
+These modules **extend** the FSharp.Core modules of the same name: without any `open`, `Result.map` (FSharp.Core) and `Result.zip` (ROP) are both available.
 
-- `Result.Extension.fs`: additional helpers for `Result<'T,'E>` — `defaultValue`, `either`, `apply`, `mapError`, `bimap`, `bindError`/`catch`, `toChoice`, `zip`/`zip3`/`unzip`/`unzip3`, accumulating `apply2With`/`map2With`/`zipWith` combinators, and the `Check` module of smart-constructor-style validators.
+**Functions removed because FSharp.Core has them.** Up to version 1.3.0, ROP had its own copy of these; the call you write does not change, and now resolves to FSharp.Core (same signature and behaviour):
+
+| Removed from ROP | In FSharp.Core since |
+| --- | --- |
+| `Result.mapError` | 4.1.0 |
+| `Result.isOk`, `isError`, `defaultValue`, `defaultWith`, `toOption` | 6.0.6 |
+
+`Option` and `Choice` had no duplicate (FSharp.Core has no `Choice` module). The former code is kept, commented out, in `src/Result.Extension.fs`.
+
+`Result.fold` is FSharp.Core's single-value fold. ROP's fold over a *sequence* of `Result` values is `Result.foldSeq` (named `fold` up to 1.3.0).
+
+**Added in 2.0.0:**
+
+| Function | Signature | Behaviour |
+| --- | --- | --- |
+| `Result.traverseList` | `('T -> Result<'U,'E>) -> 'T list -> Result<'U list,'E>` | stops at the first Error |
+| `Result.sequenceList` | `Result<'T,'E> list -> Result<'T list,'E>` | the first Error wins |
+| `Result.traverseListAll` | `('T -> Result<'U,'E>) -> 'T list -> Result<'U list,'E list>` | reports every error |
+| `Result.require` | `('T -> bool) -> 'E -> Result<'T,'E> -> Result<'T,'E>` | fails an Ok that does not satisfy the condition |
+| `Option.traverseList` / `sequenceList` | `('T -> 'U option) -> 'T list -> 'U list option` | `Some` only if every item is `Some` |
+| `Option.ofString` | `string -> string option` | `None` for null, empty or white space |
+
+- `Result.Extension.fs`: additional helpers for `Result<'T,'E>` — `either`, `apply`, `bimap`, `bindError`/`catch`, `toChoice`, `zip`/`zip3`/`unzip`/`unzip3`, accumulating `apply2With`/`map2With`/`zipWith` combinators, and the `Check` module of smart-constructor-style validators.
 - `Choice.Extension.fs`: helpers for `Choice<'T,'E>` — `apply`, `map2`, `map3`, `bind`, `bindChoice2Of2`, `either`, accumulating `apply2With`/`apply3With`.
 - `Option.Extension.fs`: helpers for `option<'T>` — `apply`, `zip`/`zip3`, `either`, `toResultWith`, `protect`.
 
@@ -613,7 +633,7 @@ validatePerson { name = ""; age = 200; email = None }
 ### 7. Standalone `Result`/`Option` extensions (no `Returns` involved)
 
 ```fsharp
-open ROP   // brings Result / Choice / Option extension modules into scope
+// no `open` needed: the Result / Choice / Option additions are available automatically
 
 // Recover from an Error instead of just transforming it:
 let withFallback : Result<int,string> = Result.bindError (fun _ -> Ok 0) (Error "not found")
@@ -844,7 +864,7 @@ Each pitfall below was found in real use or while testing this library.
 
 | # | Pitfall | What happens | Do this instead |
 | --- | --- | --- | --- |
-| 1 | `open ROP` only | `>>=`, `&&&`, `<!>` and `<*>` are not in scope, and the compiler says "this function takes too many arguments" | also `open ROP.Returns.Operators` |
+| 1 | No `open ROP.Returns.Operators` | `>>=`, `&&&`, `<!>` and `<*>` are not in scope, and the compiler says "this function takes too many arguments" | `open ROP.Returns.Operators` |
 | 2 | `r <- r \|> Returns.warnIf …` in a loop | **quadratic**: each call copies every warning collected so far. 20,000 steps allocate 1.6 GB | `Returns.foldSteps` with `warnIf`/`warnIfLazy` **inside** the step: 4 MB |
 | 3 | Thousands of `&&&` validators that all warn | quadratic in the number of warnings (4,000 validators allocate 257 MB) | `Returns.validateAll` (0.8 MB) |
 | 4 | `warnIf p $"Re = {re}"` / `filter p $"…"` | the string is formatted on **every** call, even when `p` is false (the common case) | `warnIfLazy`, `warnIfWith` or `filterWith` |
@@ -859,8 +879,8 @@ Each pitfall below was found in real use or while testing this library.
 | 13 | Constructing `Failure []` by hand | a "failure without errors" is reported as `Fail []` | always fail with at least one message (`Returns.fail`/`failmany`) |
 | 14 | `Returns` in a per-node / per-iteration hot kernel | 32 B or more per step | struct state + flags enum in the kernel, `Returns` at the edge (§8) |
 | 15 | `for` loops in `returns { }` before 1.2.0 | did not compile | upgrade to 1.2.0 or later |
-| 16 | `Result.fold f state r` after `open ROP` | resolves to `ROP.Result.fold` (a fold over a *sequence* of `Result`), not to FSharp.Core's single-value `Result.fold`: type errors | `Microsoft.FSharp.Core.Result.fold`; for `Returns`, `Returns.foldValue` (see the warning in §5.12) |
-| 17 | `ROP.Result.defaultValue`, `defaultWith`, `isOk`, `isError`, `toOption`, `mapError` | duplicates of FSharp.Core 8; deprecated, removal planned in 2.0 | use the `Result` functions of FSharp.Core |
+| 16 | `Result.fold results` written for 1.3.0 (fold over a sequence) | type errors: `Result.fold` is now FSharp.Core's | use `Result.foldSeq` |
+| 17 | An assembly compiled against 1.3.0 that calls `Result.isOk`, `defaultValue`, ... | `MissingMethodException`: ROP no longer contains those functions | recompile; the source does not change |
 | 18 | A parallel/async traversal with a function that mutates shared state (a counter, a `Dictionary`, a `ResizeArray`) | data race: lost updates, corrupted collections. `Returns` itself is safe; your function is not | keep the function pure, or use `Interlocked`/`ConcurrentDictionary`; build the result from the returned `Returns`, not from side effects (§5.13) |
 | 19 | Expecting side effects of a parallel traversal in input order | logs and counters run in an unspecified order (only the **result** is in input order) | collect what you need in the returned values or warnings |
 
@@ -993,6 +1013,7 @@ ROP/
 │   ├── Returns.Task.fs        # `ReturnsTask` + `returnsTask { }`: async, bounded-parallel and cancellable
 │   ├── Testing.fs             # framework-agnostic test assertions (`ROP.Testing`)
 │   ├── Validation.fs          # record/property validator DSL
+│   ├── AutoOpen.fs            # opens ROP.Extensions in referencing projects
 │   ├── Result.Extension.fs    # standalone Result<'T,'Error> helpers
 │   ├── Choice.Extension.fs    # standalone Choice<'T,'U> helpers
 │   └── Option.Extension.fs    # standalone option<'T> helpers
@@ -1065,7 +1086,7 @@ Tests are in `Test/` (Expecto) and grouped by behavior:
 
 - **`Returns - …`**: one list per combinator group (creation, conversions, `bind`, `apply`, `map`, `&&&`, `fold`, `foldSteps`, `filter`, `recover`, `warnIf*`, traversals, aggregation, context, and more).
 - **`ReturnsBuilder - …`**: `let!`, `and!`, and `for` loops in the computation expression.
-- **`Result.Extension`, `Choice.Extension`, `Option.Extension`**: the stand-alone extensions. `Result.Extension - duplicates of FSharp.Core …` proves that the deprecated duplicates behave exactly like FSharp.Core's, and `Returns - single-value functions` compares the new `Returns` functions with FSharp.Core's `Result` ones.
+- **`Result.Extension`, `Choice.Extension`, `Option.Extension`**: the stand-alone extensions. `AutoOpen - …` (`Test/AutoOpen.fs`) checks that they extend FSharp.Core without `open ROP`, and `Returns - single-value functions` compares the `Returns` functions with FSharp.Core's `Result` ones.
 - **`Validation - …`**: the validators and the DSL.
 - **`Testing - assertion helpers`**: `ROP.Testing`.
 - **`Performance rewrites - equivalence with previous implementations`**: every optimized combinator is compared with a verbatim copy of its previous code, over every combination of inputs.
@@ -1242,11 +1263,11 @@ This file is packed into the NuGet package (`PackageReadmeFile` in `src/ROP.fspr
 - [x] **Per-item timeout and `retry` with backoff** (`ReturnsTask.withTimeout`, `retry`). *Done in 1.3.0.*
 - [ ] **API documentation site:** generated from the XML docs with `fsdocs`, published on GitHub Pages.
 - [x] **SourceLink and a symbols package (`.snupkg`):** step into the library while debugging. *Done in 1.3.0.*
-- [x] **Property-based tests (FsCheck):** the functor, monad and applicative laws, and traversal and parallel equivalences (`Test/Properties.fs`). *Done in 1.3.0.* Still open: associativity of `bind` and the full ordering rules in [§3](#where-warnings-and-errors-go), which depend on the planned 2.0 ordering change.
+- [x] **Property-based tests (FsCheck):** the functor, monad and applicative laws, and traversal and parallel equivalences (`Test/Properties.fs`). *Done in 1.3.0.* Still open: associativity of `bind` and the full ordering rules in [§3](#where-warnings-and-errors-go), which depend on the planned 3.0 ordering change.
 - [x] **BenchmarkDotNet suite in CI:** `Bench/Benchmarks`, run weekly and on demand by `.github/workflows/benchmarks.yml`, reports kept as artifacts. *Done in 1.3.0.*
 - [ ] **Repository clean-up:** remove or move the obsolete files (`src/Validate (OBSOLETE).fs`; the old installer project `Setup/` has been removed). The `.fsx` examples were renamed, moved to `examples/` and are now checked by CI.
 
-### Version 2.0 (breaking changes, planned together)
+### Version 3.0 (breaking changes, planned together)
 
 - [ ] **Replace `'TMessage list` with a dedicated message collection.** Today's lists force every append to the end (`warnIf`, `&&&`, `apply`) to copy the whole list, which causes the quadratic pitfalls, and they make traversals accumulate in reverse and reverse again. A dedicated `Messages<'M>` type would fix this. Two candidates:
   - a small **rope or chunked tree**, with O(1) append and concat, materialized in order only when read;
@@ -1262,15 +1283,21 @@ This file is packed into the NuGet package (`PackageReadmeFile` in `src/ROP.fspr
   - `jointMessages` → `appendMessages`;
   - typos in parameter names (`failureMesssage`, `'SuccesState`).
 - [ ] **Validation DSL returns `Returns`,** and its `Ok`/`Errors` cases are renamed so they no longer hide `Result.Ok`.
-- [ ] **Remove the `Result.Extension` duplicates of FSharp.Core** (`isOk`, `isError`, `defaultValue`, `defaultWith`, `toOption`, `mapError`) and rename `ROP.Result.fold`, so that `open ROP` no longer hides FSharp.Core's `Result` functions.
+- [x] **Remove the `Result.Extension` duplicates of FSharp.Core** and rename `ROP.Result.fold`. *Done, see the changelog.*
 - [ ] **Review the `Choice` extensions**, which are rarely used, for removal or a separate package.
 
 Contributions and discussion: <https://github.com/GianFossi/ROP/issues>.
 
 ## 14. Changelog
 
-### Unreleased (repository only, no change to the public API)
+### 2.0.0
 
+- New: `Result.traverseList`, `sequenceList`, `traverseListAll`, `require`; `Option.traverseList`, `sequenceList`, `ofString`.
+
+- **Breaking:** the `Result`, `Choice` and `Option` modules moved from `ROP` to `ROP.Extensions`, which is **opened automatically** in referencing projects (`src/AutoOpen.fs`). Code writing the full name `ROP.Result.x` must write `ROP.Extensions.Result.x`.
+- **Breaking:** `Result.fold` renamed `Result.foldSeq`, so that `Result.fold` is FSharp.Core's.
+- **Removed** `Result.isOk`, `isError`, `defaultValue`, `defaultWith`, `toOption`, `mapError`, which FSharp.Core provides.
+- Assemblies compiled against 1.3.0 that use these modules must be recompiled.
 - The library folder is now `src/`; the example scripts are in `examples/`, with names describing their content. Three scripts that no longer ran were fixed.
 - Standard file headers and completed XML documentation; documentation warnings are checked by CI.
 - A [user manual](https://github.com/GianFossi/ROP/blob/master/docs/MANUAL.md) whose examples are executed by CI.

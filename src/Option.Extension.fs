@@ -12,13 +12,15 @@
 // 15/12/2021: General update.
 // 08/07/2026: Overall check, missing features implemented and bugs fixed.
 // 08/12/2026: Standard file header and code comments.
+// 08/12/2026: Module Option moved to ROP.Extensions, the only namespace opened automatically.
+// 08/12/2026: Added traverseList, sequenceList and ofString.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
 /// <summary>
 /// Contains error propagation functions and a computation expression builder for Railway-Oriented-Programming (ROP).
 /// </summary>
-namespace ROP
+namespace ROP.Extensions
 
 /// <summary>
 /// Additional operations on Option (from FSharpPlus: https://github.com/fsprojects/FSharpPlus/blob/master/src/FSharpPlus/Extensions/Option.fs).
@@ -134,3 +136,32 @@ module Option =
         match source with
         | Some _ -> Some ()
         | None   -> None
+
+    /// <summary>
+    /// Applies a function returning an option to every item; the result is <c>Some</c> only if every item gives
+    /// <c>Some</c>. Stops at the first <c>None</c>.
+    /// </summary>
+    /// <param name="mapping">The function applied to each item.</param>
+    /// <param name="items">The input items.</param>
+    /// <returns><c>Some</c> with the values in input order, or <c>None</c>.</returns>
+    let traverseList (mapping: 'T -> option<'U>) (items: 'T list) : option<'U list> =
+        let rec loop acc rest =
+            match rest with
+            | [] -> Some (List.rev acc)
+            | head :: tail ->
+                match mapping head with
+                | Some value -> loop (value :: acc) tail
+                | None -> None
+        loop [] items
+
+    /// <summary>Turns a list of options into an option of the list.</summary>
+    /// <param name="sources">The options to combine.</param>
+    /// <returns><c>Some</c> with the values in input order if all are <c>Some</c>, otherwise <c>None</c>.</returns>
+    let sequenceList (sources: option<'T> list) : option<'T list> =
+        traverseList (fun source -> source) sources
+
+    /// <summary>Turns a string with no content into <c>None</c>.</summary>
+    /// <param name="value">The string, possibly <c>null</c>.</param>
+    /// <returns><c>None</c> for <c>null</c>, empty or white-space strings; otherwise <c>Some value</c>, unchanged.</returns>
+    let ofString (value: string) : option<string> =
+        if System.String.IsNullOrWhiteSpace value then None else Some value

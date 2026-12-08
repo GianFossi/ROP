@@ -35,6 +35,8 @@ The library and test project multi-target `net8.0` (LTS) and `net10.0`, so comma
 
 **Warnings:** XML documentation warnings (3390) are enabled in the library, test and benchmark projects and are errors on CI. CI also runs every `.fsx` with `dotnet fsi --warnon:3390 --warnaserror+`.
 
+**Automatic opening:** the `Result`/`Choice`/`Option` modules are in `ROP.Extensions`, which `src/AutoOpen.fs` opens in referencing projects, so do not add there a name FSharp.Core already has. Intended API removals are listed in `src/CompatibilitySuppressions.xml`.
+
 **Layout:** the library is in `src/`, the example scripts in `examples/`, tests in `Test/`, benchmarks in `Bench/`.
 
 **Manual:** `docs/MANUAL.md` is the user manual; every `fsharp` block in it must be a self-contained script (checked by `dotnet fsi docs/CheckManual.fsx` after a Debug build of `src/`). Its "Function reference" chapter is generated from the XML comments: after changing the public API or its docs run `dotnet fsi docs/GenerateReference.fsx` (CI runs it with `--check`).

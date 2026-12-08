@@ -13,6 +13,7 @@
 // 23/09/2026: Tests for 1.1.0 and 1.2.0, equivalence tests.
 // 08/12/2026: Tests for 1.3.0 and registration of the new suites.
 // 08/12/2026: Standard file header and code comments.
+// 08/12/2026: The Result duplicate tests are replaced by AutoOpen.fs.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -2603,21 +2604,21 @@ module Ported =
         testList "Result.Extension - fold / foldList" [
 
             test "fold accumulates Ok values" {
-                let r = ROP.Result.fold (+) (Ok 0) [ Ok 1; Ok 2; Ok 3 ]
+                let r = ROP.Extensions.Result.foldSeq (+) (Ok 0) [ Ok 1; Ok 2; Ok 3 ]
                 match r with
                 | Ok v -> Expect.equal v 6 "should be 6"
                 | _ -> failtest "Expected Ok"
             }
 
             test "fold stops accumulating on first Error (keeps first Error)" {
-                let r = ROP.Result.fold (+) (Ok 0) [ Ok 1; Error "e"; Ok 3 ]
+                let r = ROP.Extensions.Result.foldSeq (+) (Ok 0) [ Ok 1; Error "e"; Ok 3 ]
                 match r with
                 | Error e -> Expect.equal e "e" "first error kept"
                 | _ -> failtest "Expected Error"
             }
 
             test "fold on empty sequence returns initial state" {
-                let r = ROP.Result.fold (+) (Ok 99) []
+                let r = ROP.Extensions.Result.foldSeq (+) (Ok 99) []
                 match r with
                 | Ok v -> Expect.equal v 99 "initial state"
                 | _ -> failtest "Expected Ok"
@@ -3160,42 +3161,6 @@ let returnsSingleValueTests =
         }
     ]
 
-/// ROP.Result.Extension duplicates of FSharp.Core 8 functions: these tests prove they behave identically, i.e. that
-/// FSharp.Core's can replace them (see the README warning).
-let resultExtensionDuplicatesTests =
-    let inputs : Result<int,string> list = [ Result.Ok 0; Result.Ok 7; Result.Error "e"; Result.Error "" ]
-    testList "Result.Extension - duplicates of FSharp.Core Result functions behave identically" [
-
-        test "isOk / isError" {
-            for r in inputs do
-                Expect.equal (ROP.Result.isOk r) (FsCoreResult.isOk r) $"isOk {r}"
-                Expect.equal (ROP.Result.isError r) (FsCoreResult.isError r) $"isError {r}"
-        }
-
-        test "defaultValue" {
-            for r in inputs do
-                Expect.equal (ROP.Result.defaultValue -1 r) (FsCoreResult.defaultValue -1 r) $"defaultValue {r}"
-        }
-
-        test "defaultWith (same argument order, and the thunk only runs on Error)" {
-            for r in inputs do
-                Expect.equal (ROP.Result.defaultWith String.length r) (FsCoreResult.defaultWith String.length r) $"defaultWith {r}"
-            let calls = ref 0
-            ROP.Result.defaultWith (fun _ -> calls.Value <- calls.Value + 1; 0) (Result<int,string>.Ok 1) |> ignore
-            Expect.equal calls.Value 0 "ROP's thunk is not evaluated on Ok"
-        }
-
-        test "toOption" {
-            for r in inputs do
-                Expect.equal (ROP.Result.toOption r) (FsCoreResult.toOption r) $"toOption {r}"
-        }
-
-        test "mapError matches FSharp.Core's" {
-            for r in inputs do
-                Expect.equal (ROP.Result.mapError String.length r) (FsCoreResult.mapError String.length r) $"mapError {r}"
-        }
-    ]
-
 type NestedBox =
     {
         inner: TestBox
@@ -3482,7 +3447,8 @@ let main argv =
             returnsBuilderForLoopTests
             returnsFoldStepsTests
             returnsSingleValueTests
-            resultExtensionDuplicatesTests
+            AutoOpenTests.autoOpenTests
+            ExtensionsTests.extensionsTests
             validationReturnsBridgeTests
             validationNullGuardTests
             returnsWarnIfLazyTests
