@@ -135,8 +135,10 @@ module ReturnsTask =
 
     // Bounded-parallel engine. Starts items in index order, at most `maxDegreeOfParallelism` at a time, each on the
     // thread pool. After a failure (fail-fast) or an exception at index i, items above i that have not started are
-    // skipped; every item below i always runs, so "the first failure by index" is deterministic.
-    let private traverseParallelCore (failFast: bool) (maxDegreeOfParallelism: int) (cancellationToken: CancellationToken) (switchFunction: 'TSuccess1 -> Task<Returns<'TSuccess2,'TMessage>>) (inputs: 'TSuccess1 array) : Task<Returns<'TSuccess2 array,'TMessage>> =
+    // skipped AND the token of every running item above i is cancelled (each item has its own linked token, so the
+    // items below i, which still decide the result, are never cancelled); every item below i always runs, so "the
+    // first failure by index" is deterministic.
+    let private traverseParallelCore (failFast: bool) (maxDegreeOfParallelism: int) (cancellationToken: CancellationToken) (switchFunction: 'TSuccess1 -> CancellationToken -> Task<Returns<'TSuccess2,'TMessage>>) (inputs: 'TSuccess1 array) : Task<Returns<'TSuccess2 array,'TMessage>> =
         checkArgs "switchFunction" (box switchFunction) (box inputs)
         if maxDegreeOfParallelism < 1 then invalidArg (nameof maxDegreeOfParallelism) "must be at least 1"
         task {
@@ -145,21 +147,36 @@ module ReturnsTask =
             let results : Returns<'TSuccess2,'TMessage> array = Array.zeroCreate n
             let errors : exn array = Array.zeroCreate n
             let stopAt = [| Int32.MaxValue |]
+            let sources : CancellationTokenSource array = Array.zeroCreate n
             let started = ResizeArray<Task>(n)
             use gate = new SemaphoreSlim(maxDegreeOfParallelism)
-            let work (i: int) : Task =
+            // Registers the item's token source; if a stop index below it is already set, cancels it at once.
+            let register (i: int) (source: CancellationTokenSource) =
+                lock sources (fun () ->
+                    sources.[i] <- source
+                    if i > readStop stopAt then source.Cancel())
+            // Cancels the running items above i (called after the stop index has been lowered to i).
+            let cancelAbove (i: int) =
+                lock sources (fun () ->
+                    for j in i + 1 .. n - 1 do
+                        if not (isNull sources.[j]) then sources.[j].Cancel())
+            let stopAtIndex (i: int) =
+                lowerTo stopAt i
+                cancelAbove (readStop stopAt)
+            let work (i: int) (source: CancellationTokenSource) : Task =
                 task {
                     try
                         try
+                            let token = source.Token
                             // Task.Run so that even a synchronous-heavy function runs on the pool, in parallel.
-                            let! r = Task.Run<Returns<'TSuccess2,'TMessage>>(Func<Task<Returns<'TSuccess2,'TMessage>>>(fun () -> switchFunction inputs.[i]), cancellationToken)
+                            let! r = Task.Run<Returns<'TSuccess2,'TMessage>>(Func<Task<Returns<'TSuccess2,'TMessage>>>(fun () -> switchFunction inputs.[i] token), token)
                             results.[i] <- r
                             match r with
-                            | Failure _ when failFast -> lowerTo stopAt i
+                            | Failure _ when failFast -> stopAtIndex i
                             | _ -> ()
                         with e ->
                             errors.[i] <- e
-                            lowerTo stopAt i
+                            stopAtIndex i
                     finally
                         gate.Release() |> ignore
                 } :> Task
@@ -168,10 +185,15 @@ module ReturnsTask =
                 for i in 0 .. n - 1 do
                     do! gate.WaitAsync cancellationToken
                     if i > readStop stopAt then gate.Release() |> ignore
-                    else started.Add (work i)
+                    else
+                        let source = CancellationTokenSource.CreateLinkedTokenSource cancellationToken
+                        register i source
+                        started.Add (work i source)
             with e -> loopError.Value <- e
             // Every started item is awaited before anything is returned or thrown: nothing keeps running behind the caller's back.
             do! Task.WhenAll(started) // exceptions of the items were captured per index, so this does not throw
+            for source in sources do
+                if not (isNull source) then source.Dispose()
             // Resolve in INPUT order: the first exception, or (fail-fast) the first Failure, decides.
             let mutable stop = -1
             let mutable i = 0
@@ -205,7 +227,7 @@ module ReturnsTask =
     /// <param name="inputs">The items.</param>
     /// <returns>A task of a Success of the values, or of a Failure with every error in order.</returns>
     let traverseArrayParallel (maxDegreeOfParallelism: int) (cancellationToken: CancellationToken) (switchFunction: 'TSuccess1 -> Task<Returns<'TSuccess2,'TMessage>>) (inputs: 'TSuccess1 array) : Task<Returns<'TSuccess2 array,'TMessage>> =
-        traverseParallelCore false maxDegreeOfParallelism cancellationToken switchFunction inputs
+        traverseParallelCore false maxDegreeOfParallelism cancellationToken (fun x _ -> switchFunction x) inputs
 
     /// <summary>
     /// Bounded-parallel asynchronous traversal that stops at the first Failure BY INDEX (not by completion time):
@@ -217,7 +239,54 @@ module ReturnsTask =
     /// <param name="inputs">The items.</param>
     /// <returns>A task of a Success of the values, or of the first Failure with the warnings collected before it.</returns>
     let traverseArrayParallelFailFast (maxDegreeOfParallelism: int) (cancellationToken: CancellationToken) (switchFunction: 'TSuccess1 -> Task<Returns<'TSuccess2,'TMessage>>) (inputs: 'TSuccess1 array) : Task<Returns<'TSuccess2 array,'TMessage>> =
+        traverseParallelCore true maxDegreeOfParallelism cancellationToken (fun x _ -> switchFunction x) inputs
+
+    /// <summary>
+    /// Like <see cref="traverseArrayParallel"/>, but the function receives a <c>CancellationToken</c> that is cancelled when its
+    /// result can no longer matter: the caller cancelled, or an item with a LOWER index has raised an exception. Pass the token
+    /// to the I/O calls (<c>HttpClient</c>, database, <c>Task.Delay</c>, ...) so they stop early. Items below the deciding index
+    /// are never cancelled, so the result stays deterministic.
+    /// </summary>
+    /// <param name="maxDegreeOfParallelism">How many items may run at the same time (at least 1).</param>
+    /// <param name="cancellationToken">The caller's token; it is linked to each item's token.</param>
+    /// <param name="switchFunction">The asynchronous, thread-safe function applied to each item, given its token.</param>
+    /// <param name="inputs">The items.</param>
+    /// <returns>The same result as <see cref="traverseArrayParallel"/>.</returns>
+    let traverseArrayParallelCancellable (maxDegreeOfParallelism: int) (cancellationToken: CancellationToken) (switchFunction: 'TSuccess1 -> CancellationToken -> Task<Returns<'TSuccess2,'TMessage>>) (inputs: 'TSuccess1 array) : Task<Returns<'TSuccess2 array,'TMessage>> =
+        traverseParallelCore false maxDegreeOfParallelism cancellationToken switchFunction inputs
+
+    /// <summary>
+    /// Like <see cref="traverseArrayParallelFailFast"/>, but the function receives a <c>CancellationToken</c> that is cancelled as
+    /// soon as an item with a LOWER index fails (or raises), so the residual work of the items above it is interrupted instead of
+    /// running to completion. Items below the deciding index are never cancelled, so the result equals <see cref="traverseArrayFailFast"/>.
+    /// </summary>
+    /// <param name="maxDegreeOfParallelism">How many items may run at the same time (at least 1).</param>
+    /// <param name="cancellationToken">The caller's token; it is linked to each item's token.</param>
+    /// <param name="switchFunction">The asynchronous, thread-safe function applied to each item, given its token.</param>
+    /// <param name="inputs">The items.</param>
+    /// <returns>The same result as <see cref="traverseArrayParallelFailFast"/>.</returns>
+    let traverseArrayParallelCancellableFailFast (maxDegreeOfParallelism: int) (cancellationToken: CancellationToken) (switchFunction: 'TSuccess1 -> CancellationToken -> Task<Returns<'TSuccess2,'TMessage>>) (inputs: 'TSuccess1 array) : Task<Returns<'TSuccess2 array,'TMessage>> =
         traverseParallelCore true maxDegreeOfParallelism cancellationToken switchFunction inputs
+
+    /// <summary>List version of <see cref="traverseArrayParallelCancellable"/>.</summary>
+    /// <param name="maxDegreeOfParallelism">How many items may run at the same time (at least 1).</param>
+    /// <param name="cancellationToken">The caller's token.</param>
+    /// <param name="switchFunction">The asynchronous, thread-safe function applied to each item, given its token.</param>
+    /// <param name="inputs">The items.</param>
+    /// <returns>The same result as <c>Returns.traverseList</c>.</returns>
+    let traverseListParallelCancellable (maxDegreeOfParallelism: int) (cancellationToken: CancellationToken) (switchFunction: 'TSuccess1 -> CancellationToken -> Task<Returns<'TSuccess2,'TMessage>>) (inputs: 'TSuccess1 list) : Task<Returns<'TSuccess2 list,'TMessage>> =
+        checkArgs "switchFunction" (box switchFunction) (box inputs)
+        task { let! r = traverseArrayParallelCancellable maxDegreeOfParallelism cancellationToken switchFunction (List.toArray inputs) in return Returns.map List.ofArray r }
+
+    /// <summary>List version of <see cref="traverseArrayParallelCancellableFailFast"/>.</summary>
+    /// <param name="maxDegreeOfParallelism">How many items may run at the same time (at least 1).</param>
+    /// <param name="cancellationToken">The caller's token.</param>
+    /// <param name="switchFunction">The asynchronous, thread-safe function applied to each item, given its token.</param>
+    /// <param name="inputs">The items.</param>
+    /// <returns>The same result as <c>Returns.traverseListFailFast</c>.</returns>
+    let traverseListParallelCancellableFailFast (maxDegreeOfParallelism: int) (cancellationToken: CancellationToken) (switchFunction: 'TSuccess1 -> CancellationToken -> Task<Returns<'TSuccess2,'TMessage>>) (inputs: 'TSuccess1 list) : Task<Returns<'TSuccess2 list,'TMessage>> =
+        checkArgs "switchFunction" (box switchFunction) (box inputs)
+        task { let! r = traverseArrayParallelCancellableFailFast maxDegreeOfParallelism cancellationToken switchFunction (List.toArray inputs) in return Returns.map List.ofArray r }
 
     /// <summary>List version of <see cref="traverseArray"/>.</summary>
     /// <param name="switchFunction">The asynchronous function applied to each item.</param>

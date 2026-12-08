@@ -454,3 +454,112 @@ let returnsTaskTraverseTests =
             Expect.equal (ReturnsTask.traverseListParallelFailFast 4 ct asyncId ([]: Returns<int,string> list) |> await) (Success ([], []) : Returns<int list,string>) "list"
         }
     ]
+
+/// The cancellable variants: the function receives a token that is cancelled when its result can no longer matter.
+let returnsTaskCancellableTests =
+    let asyncId (r: Returns<int,string>) = Task.FromResult r
+    let ct = CancellationToken.None
+    let withTok (r: Returns<int,string>) (_: CancellationToken) = Task.FromResult r
+    testList "ReturnsTask - cancellable traversals (the token reaches the running work)" [
+
+        test "without any cancellation they equal the sequential results on every shape, for dop 1, 2, 8" {
+            for l in shapeLists 3 do
+                let arr = List.toArray l
+                for d in dops do
+                    Expect.equal (ReturnsTask.traverseArrayParallelCancellable d ct withTok arr |> await) (Returns.traverseArray id arr) $"array dop={d} {l}"
+                    Expect.equal (ReturnsTask.traverseArrayParallelCancellableFailFast d ct withTok arr |> await) (Returns.traverseArrayFailFast id arr) $"array ff dop={d} {l}"
+                    Expect.equal (ReturnsTask.traverseListParallelCancellable d ct withTok l |> await) (Returns.traverseList id l) $"list dop={d} {l}"
+                    Expect.equal (ReturnsTask.traverseListParallelCancellableFailFast d ct withTok l |> await) (Returns.traverseListFailFast id l) $"list ff dop={d} {l}"
+        }
+
+        test "fail-fast: a failure cancels the token of the RUNNING items above it, and returns without waiting for their full duration" {
+            let cancelled = Array.zeroCreate<int> 6
+            let f (i: int) (token: CancellationToken) : Task<Returns<int,string>> =
+                task {
+                    if i = 0 then
+                        do! Task.Delay 100
+                        return Returns.fail "e0"
+                    else
+                        try
+                            do! Task.Delay(TimeSpan.FromSeconds 30., token)
+                            return Returns.ok i
+                        with :? OperationCanceledException ->
+                            cancelled.[i] <- 1
+                            return Returns.ok i
+                }
+            let sw = Diagnostics.Stopwatch.StartNew()
+            let r = ReturnsTask.traverseArrayParallelCancellableFailFast 8 ct f [| 0 .. 5 |] |> await
+            Expect.equal r (Failure [ "e0" ]) "the first failure by index"
+            Expect.isLessThan sw.Elapsed.TotalSeconds 10. "did not wait for the 30 s tasks"
+            Expect.equal (Array.sum cancelled) 5 "all five running items above the failure saw the cancellation"
+        }
+
+        test "an item BELOW the deciding failure is never cancelled, whatever finishes first" {
+            // index 5 fails at once; index 2 fails later. Indexes 0..2 must run to completion (3 and 4 may be cancelled by the failure at 2), so "e2" wins.
+            let sawCancel = Array.zeroCreate<int> 6
+            let f (i: int) (token: CancellationToken) : Task<Returns<int,string>> =
+                task {
+                    if i = 5 then
+                        return Returns.fail "e5"
+                    else
+                        do! Task.Delay 150
+                        if token.IsCancellationRequested then sawCancel.[i] <- 1
+                        return (if i = 2 then Returns.fail "e2" else Returns.ok i)
+                }
+            for run in 1 .. 5 do
+                Array.fill sawCancel 0 6 0
+                let r = ReturnsTask.traverseArrayParallelCancellableFailFast 8 ct f [| 0 .. 5 |] |> await
+                Expect.equal r (Failure [ "e2" ]) $"run {run}: lowest failing index decides"
+                Expect.equal (Array.sum sawCancel.[0 .. 2]) 0 $"run {run}: items up to the deciding index 2 were never cancelled"
+        }
+
+        test "an exception at index i cancels items above i only" {
+            let cancelled = Array.zeroCreate<int> 4
+            let f (i: int) (token: CancellationToken) : Task<Returns<int,string>> =
+                task {
+                    match i with
+                    | 0 -> return Returns.ok 0
+                    | 1 ->
+                        do! Task.Delay 100
+                        return failwith "boom"
+                    | _ ->
+                        try
+                            do! Task.Delay(TimeSpan.FromSeconds 30., token)
+                            return Returns.ok i
+                        with :? OperationCanceledException ->
+                            cancelled.[i] <- 1
+                            return Returns.ok i
+                }
+            let ex = awaitFault (ReturnsTask.traverseArrayParallelCancellable 8 ct f [| 0 .. 3 |])
+            Expect.equal ex.Message "boom" "the exception of the lowest index"
+            Expect.equal (Array.sum cancelled) 2 "items 2 and 3 were cancelled"
+        }
+
+        test "the caller's token reaches the running items, and the call raises OperationCanceledException" {
+            use cts = new CancellationTokenSource()
+            let f (_: int) (token: CancellationToken) : Task<Returns<int,string>> =
+                task {
+                    do! Task.Delay(TimeSpan.FromSeconds 30., token)
+                    return Returns.ok 1
+                }
+            let t = ReturnsTask.traverseArrayParallelCancellable 4 cts.Token f [| 1 .. 8 |]
+            cts.CancelAfter 100
+            let sw = Diagnostics.Stopwatch.StartNew()
+            let ex = awaitFault t
+            Expect.isTrue (ex :? OperationCanceledException) "cancelled"
+            Expect.isLessThan sw.Elapsed.TotalSeconds 10. "stopped early"
+        }
+
+        test "non-failing items are not cancelled by a plain Failure in the accumulating variant" {
+            let sawCancel = Array.zeroCreate<int> 4
+            let f (i: int) (token: CancellationToken) : Task<Returns<int,string>> =
+                task {
+                    do! Task.Delay (50 * (4 - i))
+                    if token.IsCancellationRequested then sawCancel.[i] <- 1
+                    return (if i = 3 then Returns.fail "e3" else Returns.ok i)
+                }
+            let r = ReturnsTask.traverseArrayParallelCancellable 4 ct f [| 0 .. 3 |] |> await
+            Expect.equal r (Failure [ "e3" ]) "accumulates"
+            Expect.equal (Array.sum sawCancel) 0 "nobody cancelled"
+        }
+    ]

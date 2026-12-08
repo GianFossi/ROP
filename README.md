@@ -387,6 +387,7 @@ The guiding rule: **the parallel and asynchronous functions return exactly what 
 | `ReturnsTask.ofReturns` / `ofTask` | | wrap a `Returns` or a `Task<'T>` |
 | `ReturnsTask.traverseArray` / `traverseList` (+ `FailFast`) | `('a -> Task<Returns<'b,'M>>) -> 'a[] -> Task<Returns<'b[],'M>>` | sequential, one item after the other |
 | `ReturnsTask.traverseArrayParallel` / `traverseListParallel` (+ `ParallelFailFast`) | `int -> CancellationToken -> ('a -> Task<Returns<'b,'M>>) -> 'a[] -> Task<…>` | at most `maxDegreeOfParallelism` items at once; cancellable; fail-fast by index |
+| `ReturnsTask.traverseArrayParallelCancellable` / `traverseListParallelCancellable` (+ `FailFast`) | `int -> CancellationToken -> ('a -> CancellationToken -> Task<Returns<'b,'M>>) -> 'a[] -> Task<…>` | the function **receives a token** that is cancelled when its result can no longer matter (see below) |
 | `returnsTask { … }` | computation expression | `let!` over `Returns`, `Task<Returns>` and plain `Task` (`do! Task.Delay …`); **`and!` runs the branches concurrently** and accumulates every error; `for`, `while`, `try/with`, `try/finally`, `use` |
 
 ```fsharp
@@ -413,7 +414,8 @@ let customerAndOrder id =
 
 - **Exceptions are not failures.** An exception thrown by your function faults the `Task` (or is rethrown, for `ReturnsParallel`), **unwrapped** (never an `AggregateException`) and always **the one of the lowest input index**, which is what the sequential traversal would have thrown. Use `try … with` inside `returnsTask { }`, or `Returns.tryCatch`, to turn an exception into a `Failure`.
 - **Nothing is left running.** The traversals wait for every item they started before returning or throwing.
-- **Cancellation.** A cancelled token stops new items from starting and raises `OperationCanceledException` once the running ones have finished.
+- **Cancellation.** With the plain functions, a cancelled token stops new items from starting and raises `OperationCanceledException` once the running ones have finished: running items are not interrupted, because they never see the token.
+- **Cancelling the residual work (`...Cancellable`).** These variants hand your function a `CancellationToken`; pass it to the I/O calls (`HttpClient`, a database command, `Task.Delay`) so they stop early. The token is cancelled when the caller cancels, and, **only for the items above the deciding index**, when an item raises an exception or (in the `FailFast` variants) returns a `Failure`. Items below the deciding index are never cancelled, so the result is the same deterministic one. Nothing blocks a thread: the limit is a `SemaphoreSlim` awaited with `WaitAsync`.
 - **Fail-fast is deterministic.** It stops at the first failure *by index*, not the first one to finish, so a slow failure at index 2 still wins over a fast one at index 6.
 - **Order of side effects is not guaranteed.** Logging or counting inside your function happens in an unspecified order. `tee`/`log` on a parallel traversal are not ordered either.
 - **Lazy sequences** are enumerated once, up front; they are never touched by two threads.
@@ -1181,7 +1183,7 @@ This file is packed into the NuGet package (`PackageReadmeFile` in `ROP/ROP.fspr
 
 ### Next minor releases (1.x, additive only)
 
-- [ ] **Async validation: collections.** An `eachItemWithAsync` for lists of child records (bounded concurrency over the items), and a cancellation token that reaches the property checks.
+- [ ] **Async validation: collections.** An `eachItemWithAsync` for lists of child records (bounded concurrency over the items), and a cancellation token that reaches the property checks. (The traversal engine already supports this: see `traverseArrayParallelCancellable`; the validation DSL does not use it yet.)
 - [ ] **API documentation site:** generated from the XML docs with `fsdocs`, published on GitHub Pages.
 - [x] **SourceLink and a symbols package (`.snupkg`):** step into the library while debugging. *Done in 1.3.0.*
 - [x] **Property-based tests (FsCheck):** the functor, monad and applicative laws, and traversal and parallel equivalences (`Test/Properties.fs`). *Done in 1.3.0.* Still open: associativity of `bind` and the full ordering rules in [§3](#where-warnings-and-errors-go), which depend on the planned 2.0 ordering change.
@@ -1226,6 +1228,7 @@ This release only adds; code written against 1.2.x compiles unchanged.
 - **Multitasking, safe by construction ([§5.13](#513-multitasking-parallel-and-asynchronous-130)):**
   - `ReturnsParallel.traverseArray`/`traverseList` (and `FailFast`): CPU-bound parallel traversals on `Parallel.For`.
   - `ReturnsTask`: `bind`, `map`, `map2`, sequential traversals, and bounded-parallel traversals with a `CancellationToken`.
+  - `ReturnsTask.traverseArrayParallelCancellable`/`traverseListParallelCancellable` (and `FailFast`): the function receives a `CancellationToken` that is cancelled for the running items above a failure or exception, so the residual work stops instead of running to completion.
   - The `returnsTask { }` computation expression: `let!` over `Returns`, `Task<Returns>` and `Task`; `and!` runs concurrently; loops, `try/with`, `try/finally`, `use`.
   - Every parallel or asynchronous function returns **exactly what its sequential namesake returns**: messages in input order, the first failure and the first exception **by index**, never by completion time.
 - `Validation.toReturns` and `Validation.toReturnsWith` bridge the validation DSL to `Returns` ([§5.11](#511-validation-dsl-ropvalidation)).
