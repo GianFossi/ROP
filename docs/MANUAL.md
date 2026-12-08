@@ -587,6 +587,17 @@ Every public function and builder operation, generated from the code by [`Genera
 | `isGreaterThan` | `reference: double`<br>`error: 'a`<br>`value: double`<br>`-> Result<double,'a>` | `reference`: The exclusive lower bound.<br>`error`: The error to return when the value is not greater than `reference`.<br>`value`: The value to check. | An Ok of the value if it is strictly greater than `reference`; otherwise `error`. | Check if the given value is greater than a reference value. |
 | `isGreaterThanOrEqualTo` | `reference: double`<br>`error: 'a`<br>`value: double`<br>`-> Result<double,'a>` | `reference`: The inclusive lower bound.<br>`error`: The error to return when the value is below `reference`.<br>`value`: The value to check. | An Ok of the value if it is greater than or equal to `reference`; otherwise `error`. | Check if the given value is greater than or equal to a reference value. |
 
+### `Messages`
+
+| Function | Signature | Input | Output | Purpose |
+| --- | --- | --- | --- | --- |
+| `singleton` | `message: 'M`<br>`-> Messages<'M> when 'M: equality` | `message`: The message. | The collection. | A collection with one message. |
+| `ofList` | `messages: 'M list`<br>`-> Messages<'M> when 'M: equality` | `messages`: The messages, in order. | The collection. | A collection with the messages of a list, which is shared and not copied. |
+| `ofSeq` | `messages: 'M seq`<br>`-> Messages<'M> when 'M: equality` | `messages`: The messages, in order. | The collection. | A collection with the messages of a sequence, read once. |
+| `append` | `first: Messages<'M>`<br>`second: Messages<'M>`<br>`-> Messages<'M> when 'M: equality` | `first`: The earlier messages.<br>`second`: The later messages. | All the messages of `first` followed by those of `second`. | Concatenates two collections in constant time. |
+| `add` | `message: 'M`<br>`messages: Messages<'M>`<br>`-> Messages<'M> when 'M: equality` | `message`: The new message.<br>`messages`: The existing messages. | The extended collection. | Adds a message after the existing ones, in constant time. |
+| `toList` | `messages: Messages<'M>`<br>`-> 'M list when 'M: equality` | `messages`: The collection. | The messages in order. | The messages as a list. |
+
 ### `Returns`
 
 | Function | Signature | Input | Output | Purpose |

@@ -13,6 +13,7 @@
     <Compile Include="Properties.fs" />
     <Compile Include="AutoOpen.fs" />
     <Compile Include="Extensions.fs" />
+    <Compile Include="MessagesTests.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
 

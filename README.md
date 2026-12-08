@@ -1278,7 +1278,7 @@ This file is packed into the NuGet package (`PackageReadmeFile` in `src/ROP.fspr
 
 #### Version 3.0 (breaking changes, planned together)
 
-- [ ] **Replace `'TMessage list` with a dedicated message collection.** Today's lists force every append to the end (`warnIf`, `&&&`, `apply`) to copy the whole list, which causes the quadratic pitfalls, and they make traversals accumulate in reverse and reverse again. A dedicated `Messages<'M>` type would fix this. Two candidates:
+- [ ] **Replace `'TMessage list` with a dedicated message collection.** Today's lists force every append to the end (`warnIf`, `&&&`, `apply`) to copy the whole list, which causes the quadratic pitfalls, and they make traversals accumulate in reverse and reverse again. A dedicated `Messages<'M>` type would fix this. Two candidates: *Branch `v3`: the `Messages<'M>` rope exists and is tested (`src/Messages.fs`); `Returns` does not use it yet.*
   - a small **rope or chunked tree**, with O(1) append and concat, materialized in order only when read;
   - a **catenable deque**.
 
@@ -1286,7 +1286,7 @@ This file is packed into the NuGet package (`PackageReadmeFile` in `src/ROP.fspr
 - [ ] **One ordering rule.** All combinators would keep warnings in chronological order, including `>>=` and `let!`. Today these put the newest first, while traversals and loops are chronological ([§3](#where-warnings-and-errors-go)).
 - [ ] **Failures that cannot be empty.** `Failure` would hold a non-empty collection, so `Failure []` could not be constructed.
 - [ ] **Optional severity or separate message types.** For example, `Returns<'T,'W,'E>` with distinct warning and error types, or a severity carried by the message.
-- [ ] **Naming clean-up:**
+- [x] **Naming clean-up** *(done on branch `v3`)*:
   - `isSucceeded` → `isSuccess`;
   - `warnmany`/`failmany` → `warnMany`/`failMany`;
   - `jointMessages` → `appendMessages`;

@@ -3449,6 +3449,7 @@ let main argv =
             returnsSingleValueTests
             AutoOpenTests.autoOpenTests
             ExtensionsTests.extensionsTests
+            MessagesTests.messagesTests
             validationReturnsBridgeTests
             validationNullGuardTests
             returnsWarnIfLazyTests

@@ -61,6 +61,7 @@
     <Compile Include="Option.Extension.fs" />
     <Compile Include="Choice.Extension.fs" />
     <Compile Include="Result.Extension.fs" />
+    <Compile Include="Messages.fs" />
     <Compile Include="Returns.fs" />
     <Compile Include="Returns.Parallel.fs" />
     <Compile Include="Returns.Task.fs" />
