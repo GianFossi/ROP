@@ -1,4 +1,4 @@
-﻿module Tests
+module Tests
 
 open Expecto
 open ROP
@@ -3400,6 +3400,9 @@ let main argv =
             Ported.resultExtComposeTests
             Ported.integrationComplexTests
             PerformanceTests.performanceTests
+            PropertyTests.returnsLawTests
+            PropertyTests.returnsTraversalPropertyTests
+            PropertyTests.returnsParallelPropertyTests
             ConcurrencyTests.returnsParallelTests
             ConcurrencyTests.returnsTaskBuilderTests
             ConcurrencyTests.returnsTaskTraverseTests

@@ -1,0 +1,56 @@
+name: Benchmarks
+
+# Not part of the regular CI (shared runners are too noisy to gate a build on timings). Runs weekly and on demand, and keeps
+# the BenchmarkDotNet reports as build artifacts (90 days), so the timing and allocation figures can be compared over time.
+on:
+  workflow_dispatch:
+    inputs:
+      filter:
+        description: 'BenchmarkDotNet --filter (default: everything)'
+        default: '*'
+  schedule:
+    - cron: '17 4 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  benchmarks:
+    name: BenchmarkDotNet (${{ matrix.framework }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        framework: [ net8.0, net10.0 ]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: Run benchmarks
+        run: >
+          dotnet run --project Bench/Benchmarks --configuration Release --framework ${{ matrix.framework }}
+          -- --filter "${{ github.event.inputs.filter || '*' }}" --exporters github json
+
+      - name: Publish the tables in the job summary
+        if: always()
+        run: |
+          for f in BenchmarkDotNet.Artifacts/results/*-report-github.md; do
+            [ -e "$f" ] && { echo "### $(basename "$f") (${{ matrix.framework }})"; cat "$f"; echo; } >> "$GITHUB_STEP_SUMMARY"
+          done
+          true
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmarks-${{ matrix.framework }}
+          path: BenchmarkDotNet.Artifacts/results/
+          retention-days: 90

@@ -61,7 +61,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: nuget-package
-          path: nupkgs/*.nupkg
+          path: |
+            nupkgs/*.nupkg
+            nupkgs/*.snupkg
           retention-days: 90
 
       - name: Publish DLL (Release, net8.0)
@@ -97,6 +99,14 @@ jobs:
           --source https://api.nuget.org/v3/index.json
           --skip-duplicate
 
+      # The symbols package (SourceLink) goes to the nuget.org symbol server; the .nupkg above must be pushed first.
+      - name: Push symbols (.snupkg) to NuGet.org
+        run: >
+          dotnet nuget push nupkgs/*.snupkg
+          --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+          --source https://api.nuget.org/v3/index.json
+          --skip-duplicate
+
       - name: Zip DLL output
         # Preserves the net8.0/ and net10.0/ subfolders (no -j) since both contain
         # a same-named ROP.dll/ROP.xml that would otherwise collide when flattened.
@@ -112,4 +122,5 @@ jobs:
           generate_release_notes: true
           files: |
             nupkgs/*.nupkg
+            nupkgs/*.snupkg
             nupkgs/*-dll.zip

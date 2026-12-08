@@ -12,6 +12,7 @@
     <Compile Include="Performance.fs" />
     <Compile Include="Concurrency.fs" />
     <Compile Include="ValidationAsync.fs" />
+    <Compile Include="Properties.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
 
@@ -21,6 +22,7 @@
 
   <ItemGroup>
     <PackageReference Include="Expecto" Version="10.2.1" />
+    <PackageReference Include="Expecto.FsCheck" Version="10.2.1" />
   </ItemGroup>
 
   <!-- FSharp.Core floor: net8.0 (LTS) consumers only need FSharp.Core 8; net10.0 uses the 10.x that ships with its SDK.

@@ -881,6 +881,12 @@ dotnet run -c Release --project Bench/AllocProbe --framework net8.0
 dotnet run -c Release --project Bench/AllocProbe --framework net10.0
 ```
 
+For statistically sound timings, use the BenchmarkDotNet suite (add `--job short` for a quick run):
+
+```bash
+dotnet run -c Release --project Bench/Benchmarks --framework net8.0 -- --filter "*"
+```
+
 ### Load tests
 
 `Test/Performance.fs` measures realistic workloads, from 50,000 to 1,000,000 elements, against time and memory budgets. Each run prints its figures, so the test suite doubles as a benchmark. See [§11](#load-tests-time-and-memory-budgets).
@@ -964,7 +970,8 @@ ROP/
 ├── docs/
 │   └── ZERO-ALLOC.md          # hot paths vs ROP: measured costs and the boundary
 ├── Bench/
-│   └── AllocProbe/            # allocation probe backing ZERO-ALLOC.md (not in ROP.sln)
+│   ├── AllocProbe/            # allocation probe backing ZERO-ALLOC.md (not in ROP.sln)
+│   └── Benchmarks/            # BenchmarkDotNet suite (not in ROP.sln)
 ├── Test/
 │   ├── Test.fsproj
 │   ├── Performance.fs         # load tests with time and memory budgets
@@ -1176,9 +1183,9 @@ This file is packed into the NuGet package (`PackageReadmeFile` in `ROP/ROP.fspr
 
 - [ ] **Async validation: collections.** An `eachItemWithAsync` for lists of child records (bounded concurrency over the items), and a cancellation token that reaches the property checks.
 - [ ] **API documentation site:** generated from the XML docs with `fsdocs`, published on GitHub Pages.
-- [ ] **SourceLink and a symbols package (`.snupkg`):** step into the library while debugging.
-- [ ] **Property-based tests (FsCheck):** check the monad and applicative laws, and the ordering rules in [§3](#where-warnings-and-errors-go).
-- [ ] **BenchmarkDotNet suite in CI:** keep a history of the timing and allocation figures that `Bench/AllocProbe` measures today.
+- [x] **SourceLink and a symbols package (`.snupkg`):** step into the library while debugging. *Done in 1.3.0.*
+- [x] **Property-based tests (FsCheck):** the functor, monad and applicative laws, and traversal and parallel equivalences (`Test/Properties.fs`). *Done in 1.3.0.* Still open: associativity of `bind` and the full ordering rules in [§3](#where-warnings-and-errors-go), which depend on the planned 2.0 ordering change.
+- [x] **BenchmarkDotNet suite in CI:** `Bench/Benchmarks`, run weekly and on demand by `.github/workflows/benchmarks.yml`, reports kept as artifacts. *Done in 1.3.0.*
 - [ ] **Repository clean-up:** remove or move the obsolete files (`Validate (OBSOLETE).fs`, `Script5–7.fsx`, `Setup/Setup.vdproj`) and refresh the `.fsx` examples.
 
 ### Version 2.0 (breaking changes, planned together)
@@ -1207,6 +1214,10 @@ Contributions and discussion: <https://github.com/GianFossi/ROP/issues>.
 ### 1.3.0
 
 This release only adds; code written against 1.2.x compiles unchanged.
+
+- **SourceLink and symbols:** the package now ships a `.snupkg` and embeds SourceLink information, so a debugger can step into the library source from GitHub.
+- **Property-based tests (FsCheck):** laws and equivalences checked on generated values (`Test/Properties.fs`).
+- **Benchmarks:** a BenchmarkDotNet suite (`Bench/Benchmarks`) with a weekly CI workflow that keeps the reports.
 
 - `Returns` gets the single-value functions of FSharp.Core's `Result` module: `iter`, `exists`, `forall`, `contains`, `count`, `toList`, `toArray`, and `foldBack`. `foldValue` is the counterpart of `Result.fold`; it has a different name because `Returns.fold` already folds a sequence of `Returns`. All of them ignore warnings, and each is tested against FSharp.Core's function on every shape of `Returns`.
 - `Returns.toValueOption` and `Returns.ofValueOption` are the `voption` versions of `toOption` and `ofOption`.
