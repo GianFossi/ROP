@@ -52,9 +52,11 @@ An F# library (multi-targets .NET 8 LTS and .NET 10) implementing Railway-Orient
   - *Warnings/context*: `warnIfLazy`, `warnIfWith`, `dedupeWarnings`, `summariseWarnings`, `withContextBy`
   - *Post-conditions/recovery*: `filter`, `filterWith`, `recover`
 
+- **`Returns.Parallel.fs`** / **`Returns.Task.fs`** — multitasking, safe by construction: `ReturnsParallel` (CPU-bound, `Parallel.For`), `ReturnsTask` (bind/map/map2, sequential and bounded-parallel traversals; the `...Cancellable` variants pass a `CancellationToken` to the function, cancelled for the running items above a failure/exception) and the `returnsTask { }` CE (`and!` runs concurrently). Parallel results are combined in input order; exceptions and fail-fast are decided by lowest index.
+
 - **`Testing.fs`** — `ROP.Testing`: framework-agnostic assertions for tests (`getOrFail`, `expectFailure`, `expectNoWarnings`, ...); failures raise a plain exception rendering every message.
 
-- **`Validation.fs`** — a higher-level DSL for record/property validation. Entry point: `createValidatorFor<'T>()`. Provides combinators like `validate`, `validateWhen`, `validateRequired`, and primitive checks (`isGreaterThan`, `isNotEmpty`, `isNotEmptyOrWhitespace`).
+- **`Validation.fs`** — a higher-level DSL for record/property validation. Entry point: `createValidatorFor<'T>()`. Provides combinators like `validate`, `validateWhen`, `validateRequired`, and primitive checks (`isGreaterThan`, `isNotEmpty`, `isNotEmptyOrWhitespace`). Also `toReturns`/`toReturnsWith` (bridge to `Returns`) and an asynchronous DSL (`createAsyncValidatorFor`) whose property checks run concurrently, with errors in declaration order.
 
 - **`Result.Extension.fs`**, **`Choice.Extension.fs`**, **`Option.Extension.fs`** — standalone utility modules extending the standard F# `Result`, `Choice`, and `option` types; usable independently of `Returns`.
 
@@ -69,4 +71,4 @@ The `returns { ... }` CE supports `and!` for parallel binding, unlike standard `
 
 ### Tests
 
-`Test/Program.fs` uses Expecto. Tests are grouped by topic (e.g., `Returns - Creation`, `Returns - &&&`, `Validation - ValidatorBuilder`, `Integration - End-to-end`). The executable collects all lists into a single `All Tests` suite and prints a tree-structured report.
+`Test/Program.fs` uses Expecto. Tests are grouped by topic (e.g., `Returns - Creation`, `Returns - &&&`, `Validation - ValidatorBuilder`, `Integration - End-to-end`); `Test/Properties.fs` holds FsCheck property tests, `Test/Concurrency.fs` and `Test/ValidationAsync.fs` the multitasking tests. Benchmarks live in `Bench/` (BenchmarkDotNet suite and the allocation probe), outside `ROP.sln`. The executable collects all lists into a single `All Tests` suite and prints a tree-structured report.

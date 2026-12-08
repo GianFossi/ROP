@@ -11,7 +11,7 @@
 - test helpers;
 - stand-alone extensions for `Result`, `Choice` and `option`.
 
-**Current version: 1.2.0** (see the [Changelog](#14-changelog)). It targets .NET 8 (LTS) and .NET 10, and is released under the PolyForm Noncommercial License 1.0.0 (see [License](#15-license)).
+**Current version: 1.3.0** (see the [Changelog](#14-changelog)). It targets .NET 8 (LTS) and .NET 10, and is released under the PolyForm Noncommercial License 1.0.0 (see [License](#15-license)).
 
 This README is also the **user manual**:
 - **Part I** is for people using the library.
@@ -56,7 +56,7 @@ dotnet add package Ganfoss.ROP
 or, in a project file:
 
 ```xml
-<PackageReference Include="Ganfoss.ROP" Version="1.2.0" />
+<PackageReference Include="Ganfoss.ROP" Version="1.3.0" />
 ```
 
 Then open the namespaces you need:
@@ -164,7 +164,7 @@ This library follows a small number of deliberate design principles — understa
 - **Warnings are first-class.** Engineering and data code is full of "valid, but…" outcomes, such as an extrapolated correlation, a value near a limit, or a default substituted for a missing input. `Returns` carries them next to the value, through every combinator, up to the report.
 - **The choice between sequential and parallel is explicit.** `>>=` and `&&&` read differently, so accidentally stopping at the first validation error, or running dependent steps as if they were independent, shows up in the code.
 - **Batteries included.** You get the computation expression with `and!` and `for`, traversals in both styles, warning aggregation, failure context, post-conditions, recovery, a validation DSL, and framework-agnostic test helpers.
-- **Pure and predictable.** No hidden I/O or mutation, and side effects (`tee`, `log`) are opt-in. The behaviour is pinned by more than 380 tests, including equivalence tests against earlier implementations.
+- **Pure and predictable.** No hidden I/O or mutation, and side effects (`tee`, `log`) are opt-in. The behaviour is pinned by more than 500 tests, including property-based tests (FsCheck), including equivalence tests against earlier implementations.
 - **Measured performance.** A clean pipeline costs one 32-byte `Success` per step, and everything is stack-safe and linear up to millions of elements. Load tests with time and memory budgets guard against regressions.
 - **Small and dependency-free.** Only FSharp.Core is needed: 8.0.100 or later on `net8.0`, 10.0.100 or later on `net10.0`.
 
@@ -957,7 +957,7 @@ ROP/
 │   ├── ROP.fsproj
 │   ├── Returns.fs             # core type + operators + `returns { }` CE builder
 │   ├── Returns.Parallel.fs    # `ReturnsParallel`: CPU-bound parallel traversals
-│   ├── Returns.Task.fs        # `ReturnsTask` + `returnsTask { }`: async and bounded-parallel
+│   ├── Returns.Task.fs        # `ReturnsTask` + `returnsTask { }`: async, bounded-parallel and cancellable
 │   ├── Testing.fs             # framework-agnostic test assertions (`ROP.Testing`)
 │   ├── Validation.fs          # record/property validator DSL
 │   ├── Result.Extension.fs    # standalone Result<'T,'Error> helpers
@@ -1235,7 +1235,7 @@ This release only adds; code written against 1.2.x compiles unchanged.
 - A `null` record in the validation DSL is now reported as an `isNotNull` error instead of throwing `NullReferenceException`; a `null` child record is reported under the child's own property path.
 - `createAsyncValidatorFor` / `createAsyncValidatorWith`: asynchronous validation DSL with concurrent checks, same errors in the same (declaration) order as the synchronous one; `satisfiesAsync`, `toAsync`, `toReturnsAsync`, `toReturnsWithAsync` ([§5.11](#511-validation-dsl-ropvalidation)).
 - The asynchronous validation DSL has the same operations as the synchronous one (`validateRequired`, `validateUnrequired`, `validateSingleCaseUnion`, `validateUnion`, the `...When` forms, each also in an asynchronous version) plus nested child validators (`withAsyncValidator`, `withAsyncValidatorWhen`).
-- 90 more tests (463 in total), run on `net8.0` and `net10.0`. The concurrency tests compare every function with its sequential version on every shape of `Returns`, with several degrees of parallelism, and repeat randomized stress runs (they were also run on a single core).
+- More than 120 new tests (501 in total, including 18 FsCheck properties), run on `net8.0` and `net10.0`. The concurrency tests compare every function with its sequential version on every shape of `Returns`, with several degrees of parallelism, and repeat randomized stress runs (they were also run on a single core).
 - The NuGet package now declares the FSharp.Core floor per target framework: `net8.0` requires FSharp.Core **8.0.100** (it used to inherit the SDK's 10.0.115, forcing it on .NET 8 projects), `net10.0` requires 10.0.100. The `net8.0` tests run against FSharp.Core 8.0.100.
 
 ### 1.2.0
