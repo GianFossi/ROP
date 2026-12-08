@@ -3015,7 +3015,7 @@ let returnsSingleValueTests =
             Expect.equal (Returns.warn "w" 42 |> Returns.toValueOption) (ValueSome (42, [ "w" ])) "Success"
             Expect.equal (Returns.fail "e" |> Returns.toValueOption) ValueNone "Failure"
             for r in all do
-                Expect.equal (r |> Returns.toValueOption |> ValueOption.toOption) (r |> Returns.toOption) $"{r}"
+                Expect.equal ((match Returns.toValueOption r with ValueSome v -> Some v | ValueNone -> None)) (r |> Returns.toOption) $"{r}"
         }
 
         test "ofValueOption wraps ValueSome in a Success and ValueNone in the given Failure" {

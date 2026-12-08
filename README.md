@@ -166,7 +166,7 @@ This library follows a small number of deliberate design principles — understa
 - **Batteries included.** You get the computation expression with `and!` and `for`, traversals in both styles, warning aggregation, failure context, post-conditions, recovery, a validation DSL, and framework-agnostic test helpers.
 - **Pure and predictable.** No hidden I/O or mutation, and side effects (`tee`, `log`) are opt-in. The behaviour is pinned by more than 380 tests, including equivalence tests against earlier implementations.
 - **Measured performance.** A clean pipeline costs one 32-byte `Success` per step, and everything is stack-safe and linear up to millions of elements. Load tests with time and memory budgets guard against regressions.
-- **Small and dependency-free.** Only FSharp.Core is needed.
+- **Small and dependency-free.** Only FSharp.Core is needed: 8.0.100 or later on `net8.0`, 10.0.100 or later on `net10.0`.
 
 **Why not, or when to be careful**
 - **It allocates.** `Returns` is a reference type, so the code inside a hot inner loop, which must not allocate per evaluation, should not use it (see [§8](#8-performance-and-zero-allocation-paths)).
@@ -1125,6 +1125,7 @@ This release only adds; code written against 1.2.x compiles unchanged.
 - **Deprecation notice:** `Result.isOk`, `isError`, `defaultValue`, `defaultWith`, `toOption` and `mapError` of `Result.Extension` duplicate FSharp.Core 8. They are unchanged and verified identical; prefer FSharp.Core's. They will be removed in 2.0 ([§5.12](#512-extensions-for-result-choice-and-option)).
 - Documented a pitfall: `ROP.Result.fold` hides FSharp.Core's `Result.fold` after `open ROP` (pitfall 16).
 - 17 more tests (390 in total), run on `net8.0` and `net10.0`.
+- The NuGet package now declares the FSharp.Core floor per target framework: `net8.0` requires FSharp.Core **8.0.100** (it used to inherit the SDK's 10.0.115, forcing it on .NET 8 projects), `net10.0` requires 10.0.100. The `net8.0` tests run against FSharp.Core 8.0.100.
 
 ### 1.2.0
 
