@@ -19,6 +19,8 @@
     <RepositoryUrl>https://github.com/GianFossi/ROP</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- 3390: invalid or incomplete XML documentation. An error on CI, where warnings are treated as errors. -->
+    <WarnOn>3390;$(WarnOn)</WarnOn>
 
     <!-- SourceLink (built into the .NET SDK) + symbols package: lets a consumer step into the library source while
          debugging. The .snupkg is pushed to nuget.org next to the .nupkg. -->
