@@ -47,11 +47,11 @@ An F# library (multi-targets .NET 8 LTS and .NET 10) implementing Railway-Orient
 
 ### Core Type
 
-`Returns<'TSuccess, 'TMessage>` (defined in `src/Returns.fs`) has two states:
+`Returns<'TSuccess, 'TMessage>` (defined in `src/Returns.fs`) has two states, written and matched as `Success (value, warnings)` and `Failure errors` (same-named active pattern and functions). Library code matches `Succeeded`/`Failed` to avoid building lists. Messages are chronological everywhere; `Messages<'M>` (`src/Messages.fs`) is a rope:
 
 ```fsharp
-| Success of 'TSuccess * 'TMessage list   // value + zero-or-more warnings
-| Failure of 'TMessage list               // one-or-more errors
+| Succeeded of 'TSuccess * Messages<'TMessage>   // value + zero-or-more warnings
+| Failed of 'TMessage * Messages<'TMessage>      // one-or-more errors
 ```
 
 ### Module Overview
@@ -68,7 +68,7 @@ An F# library (multi-targets .NET 8 LTS and .NET 10) implementing Railway-Orient
 
 - **`Testing.fs`** — `ROP.Testing`: framework-agnostic assertions for tests (`getOrFail`, `expectFailure`, `expectNoWarnings`, ...); failures raise a plain exception rendering every message.
 
-- **`Validation.fs`** — a higher-level DSL for record/property validation. Entry point: `createValidatorFor<'T>()`. Provides combinators like `validate`, `validateWhen`, `validateRequired`, and primitive checks (`isGreaterThan`, `isNotEmpty`, `isNotEmptyOrWhitespace`). Also `toReturns`/`toReturnsWith` (bridge to `Returns`) and an asynchronous DSL (`createAsyncValidatorFor`) whose property checks run concurrently, with errors in declaration order.
+- **`Validation.fs`** — a higher-level DSL for record/property validation. Entry point: `createValidatorFor<'T>()`. Provides combinators like `validate`, `validateWhen`, `validateRequired`, and primitive checks (`isGreaterThan`, `isNotEmpty`, `isNotEmptyOrWhitespace`). Validators return `Returns<unit, ValidationItem>`. Also an asynchronous DSL (`createAsyncValidatorFor`) whose property checks run concurrently, with errors in declaration order.
 
 - **`Result.Extension.fs`**, **`Choice.Extension.fs`**, **`Option.Extension.fs`** — standalone utility modules extending the standard F# `Result`, `Choice`, and `option` types; usable independently of `Returns`.
 

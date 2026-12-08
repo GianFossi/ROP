@@ -12,7 +12,7 @@
 - test helpers;
 - stand-alone extensions for `Result`, `Choice` and `option`.
 
-**Current version: 2.0.0** (see the [Changelog](#14-changelog)). It targets .NET 8 (LTS) and .NET 10, and is released under the PolyForm Noncommercial License 1.0.0 (see [License](#15-license)).
+**Current version: 3.0.0** (see the [Changelog](#14-changelog)). It targets .NET 8 (LTS) and .NET 10, and is released under the PolyForm Noncommercial License 1.0.0 (see [License](#15-license)).
 
 This README is also the **user manual**:
 
@@ -61,7 +61,7 @@ dotnet add package Ganfoss.ROP
 or, in a project file:
 
 ```xml
-<PackageReference Include="Ganfoss.ROP" Version="2.0.0" />
+<PackageReference Include="Ganfoss.ROP" Version="3.0.0" />
 ```
 
 The `Result`, `Choice` and `Option` additions (namespace `ROP.Extensions`) are **opened automatically** in every project that references the package: they appear next to the FSharp.Core functions with no `open`. Everything else must be opened:
@@ -135,18 +135,22 @@ Each combinator follows a precise rule. Every result below was produced by runni
 
 | Combinator | Result | Rule |
 | --- | --- | --- |
-| `a >>= (fun _ -> b)`, and `let!` | `Success (2, ["b"; "a"])` | **newest first**: each later step's warnings go in front |
-| `a >>= (fun _ -> eb)` | `Failure ["eb"; "a"]` | the new errors, then the earlier warnings |
-| `a \|> Returns.filter (fun _ -> false) "f"` | `Failure ["f"; "a"]` | same rule as a failing `>>=` |
+| `a >>= (fun _ -> b)`, and `let!` | `Success (2, ["a"; "b"])` | chronological |
+| `a >>= (fun _ -> eb)` | `Failure ["a"; "eb"]` | the earlier warnings, **then** the errors |
+| `a \|> Returns.filter (fun _ -> false) "f"` | `Failure ["a"; "f"]` | same rule as a failing `>>=` |
 | `Returns.map2 (+) a b`, `and!`, `<*>`, `&&&` | `Success (3, ["a"; "b"])` | left to right |
 | `Returns.map2 (+) ea eb`, `and!` | `Failure ["ea"; "eb"]` | every error, left to right |
 | `Returns.zip ea eb` | `Failure ["ea"]` | **first failure wins**: `zip` does not accumulate |
 | `traverseList id [a; b]`, `validateAll`, `for` in `returns { }` | `Success ([1; 2], ["a"; "b"])` | chronological |
-| `traverseListFailFast id [a; b; eb]`, `foldSteps`, `for` | `Failure ["a"; "b"; "eb"]` | chronological: earlier warnings, **then** the errors |
-| `traverseList id [a; ea; b; eb]`, `fold` | `Failure ["ea"; "eb"]` | every error; warnings are dropped |
-| `Returns.flatten (Returns.warn "outer" (Returns.warn "inner" 1))` | `Success (1, ["inner"; "outer"])` | like `>>=`: the inner warnings first |
+| `traverseListFailFast id [a; b; eb]`, `foldSteps`, `for` | `Failure ["a"; "b"; "eb"]` | chronological: earlier warnings, then the errors |
+| `traverseList id [a; ea; b; eb]`, `fold` | `Failure ["ea"; "eb"]` | every error of the independent items; warnings are dropped |
+| `Returns.flatten (Returns.warn "outer" (Returns.warn "inner" 1))` | `Success (1, ["outer"; "inner"])` | like `>>=`: the outer step happened first |
 
-When the order matters to whoever reads the report, sort or group at the edge, for example with `summariseWarnings`, rather than relying on the composition style. Unifying these rules is planned for 3.0 (see [TODO](#13-todo-and-future-developments)).
+Since 3.0 there is one rule: **messages are in the order they were raised**. In a `Failure` that follows a step with warnings, those warnings come before the errors, so the first message is not necessarily an error.
+
+**How messages are stored (3.0).** `Success (value, warnings)` and `Failure errors` are written and matched as before, with lists. Inside, a `Returns` is `Succeeded` or `Failed` holding a `Messages<'M>` collection that concatenates in constant time, so accumulating in a loop is no longer quadratic. A `Failure` cannot be empty: `Failure []`, `Returns.failMany []` and `Returns.ofResult (Error [])` raise `ArgumentException`.
+
+#13-todo-and-future-developments)).
 
 #### Design principles
 
@@ -179,7 +183,7 @@ This library follows a small number of deliberate design principles — understa
 
 - **It allocates.** `Returns` is a reference type, so the code inside a hot inner loop, which must not allocate per evaluation, should not use it (see [§8](#8-performance-and-zero-allocation-paths)).
 - **Warnings and errors share one type.** You cannot tell from the type alone whether a message is a warning or an error. Where it sits (`Success` or `Failure`) decides.
-- **The ordering rules differ.** `>>=` puts the newest warnings first, while traversals and loops keep them chronological (see the table above).
+- **A `Failure` may start with warnings.** Messages are chronological, so do not assume the first one is an error.
 - **Some patterns are quadratic.** Warnings are immutable lists, so re-applying `warnIf` to one accumulating value in a loop, or chaining thousands of warning `&&&`s, is quadratic. The linear alternatives are `foldSteps` and `validateAll` (see [Pitfalls](#7-pitfalls)).
 - **It is F#-first.** It works from C#, but curried functions, the operators and the computation expression are awkward to use there.
 - **There is no async support yet.** Nothing like `returnsTask { }` exists for `Task<Returns<…>>`; it is on the roadmap.
@@ -235,7 +239,7 @@ Signatures use `'T` for the success type and `'M` for the message type. Every fu
 
 | Function / operator | Signature | Notes |
 | --- | --- | --- |
-| `Returns.bind`, `>>=` | `('a -> Returns<'b,'M>) -> Returns<'a,'M> -> Returns<'b,'M>` | warnings newest first |
+| `Returns.bind`, `>>=` | `('a -> Returns<'b,'M>) -> Returns<'a,'M> -> Returns<'b,'M>` | stops at the first failure; warnings in the order raised |
 | `Returns.compose`, `>=>` | `('a -> Returns<'b,'M>) -> ('b -> Returns<'c,'M>) -> 'a -> Returns<'c,'M>` | Kleisli composition; `<=<` is right-to-left |
 | `Returns.flatten` | `Returns<Returns<'T,'M>,'M> -> Returns<'T,'M>` | `bind id` |
 | `returns { let! … }` | computation expression | `let!`, `do!`, `return`, `return!`, `if`, `match`, `for`, `while`, `try … with`, `try … finally`, `use` |
@@ -314,7 +318,7 @@ These work with any test framework. On a mismatch they raise a plain exception w
 
 `Validation.fs` defines a validator builder for richer object/record validation:
 
-- `ValidationItem`, `ValidationState` (`Ok | Errors`)
+- `ValidationItem` (`message`, `property`, `errorCode`) and `Validation.valid`
 - Validator combinators for scalar, optional, collection, and nested values
 - `createValidatorFor<'T>() { ... }` DSL
 
@@ -326,28 +330,30 @@ Example capabilities include:
 - Primitive validators like `isGreaterThan`, `isNotEmpty`, `isNotEmptyOrWhitespace`, `hasLengthOf`, `eachItemWith`
 - Composition helpers `withFunction`, `withValidator`, `withValidatorWhen` for nesting child-record validators
 
-Each validator has the shape `string -> 'Property -> ValidationState`: the DSL supplies the property name. A built validator is a plain function, `'Record -> ValidationState`, where `ValidationState` is `Ok | Errors of ValidationItem list` and each item carries `message`, `property` and `errorCode`. A worked example is in [§6, example 6](#6-recordproperty-validation-dsl-validationfs). The DSL collects every failing property. See pitfall 9 (`Ok` hides `Result.Ok`) in [Pitfalls](#7-pitfalls).
+Each validator has the shape `string -> 'Property -> Returns<unit, ValidationItem>`: the DSL supplies the property name. A built validator is a plain function `'Record -> Returns<unit, ValidationItem>`, so it composes directly with `returns { }`, `>>=`, `and!` and the traversals. A worked example is in [§6, example 6](#6-recordproperty-validation-dsl-validationfs). The DSL collects every failing property.
 
-**Bridge to `Returns` (1.3.0).** `Validation.toReturns : ValidationState -> Returns<unit, ValidationItem>` turns a validation result into a `Returns`, so it composes with `returns { }`, `>>=`, `&&&`/`and!`, `traverseList`, `ReturnsParallel` and `ReturnsTask`. `Ok` becomes a Success; `Errors items` becomes a Failure with the same items in the same order (a hand-built `Errors []` is a Success, so you never get a failure without errors). `Validation.toReturnsWith value` does the same but returns `value` on success, which is the usual way to validate a record and keep going with it:
+Your own validators return `Validation.valid` or `Failure [ item ]` (this needs `open ROP` as well as `open ROP.Validation`; otherwise `Failure` is FSharp.Core's). A validator may also return warnings: they are kept, with the property path, when no check fails.
+
+**Keeping the record.** To validate and continue with the record, map the success:
 
 ```fsharp
 let validated (box: TestBox) : Returns<TestBox, ValidationItem> =
-    box |> validateBox |> Validation.toReturnsWith box
+    box |> validateBox |> Returns.map (fun () -> box)
 
 // every failing record reports all of its items; the whole list is checked:
 let all = Returns.traverseList validated boxes
 ```
 
-**Asynchronous validation (1.3.0).** `createAsyncValidatorFor<'T>()` is the counterpart of `createValidatorFor` for checks that need I/O (a database lookup, a web service). The declared checks run **concurrently** (8 at a time by default; `createAsyncValidatorWith<'T> n` sets the limit, and `1` runs them one after the other), and the result is a plain function `'T -> CancellationToken -> Task<ValidationState>`.
+**Asynchronous validation (1.3.0).** `createAsyncValidatorFor<'T>()` is the counterpart of `createValidatorFor` for checks that need I/O (a database lookup, a web service). The declared checks run **concurrently** (8 at a time by default; `createAsyncValidatorWith<'T> n` sets the limit, and `1` runs them one after the other), and the result is a plain function `'T -> CancellationToken -> Task<Returns<unit, ValidationItem>>`.
 
 | Operation | Checks |
 | --- | --- |
 | `validate`, `validateWhen` | the usual synchronous validators (`isNotEmpty`, `isGreaterThan`, ...) |
-| `validateAsync`, `validateAsyncWhen` | asynchronous validators, `string -> 'a -> Task<ValidationState>`; with the `When` form the check is **not even started** if the predicate is false |
+| `validateAsync`, `validateAsyncWhen` | asynchronous validators, `string -> 'a -> Task<Returns<unit, ValidationItem>>`; with the `When` form the check is **not even started** if the predicate is false |
 | `validateRecord`, `validateRecordAsync` | a check on the whole record: reuse a validator built with `createValidatorFor`, or a cross-field or uniqueness rule |
 | `validateRequired`, `validateUnrequired` (+ `...When`) and `validateRequiredAsync`, `validateUnrequiredAsync` (+ `...AsyncWhen`) | `option` properties: `None` is a failure (required) or a pass (unrequired); an asynchronous check is **not started** for `None` |
 | `validateSingleCaseUnion`, `validateUnion` and `validateSingleCaseUnionAsync`, `validateUnionAsync` | properties wrapped in a union; a case that does not match skips the check (not even started) |
-| `validateAsyncCt`, `validateAsyncWhenCt`, `validateRequiredAsyncCt`, `validateUnrequiredAsyncCt`, `validateRecordAsyncCt` | the same checks, but each validator also receives the run's **`CancellationToken`**: `string -> 'a -> CancellationToken -> Task<ValidationState>` (build one with `satisfiesAsyncCt code message (fun value token -> ...)`), so an `HttpClient` or database call can stop early |
+| `validateAsyncCt`, `validateAsyncWhenCt`, `validateRequiredAsyncCt`, `validateUnrequiredAsyncCt`, `validateRecordAsyncCt` | the same checks, but each validator also receives the run's **`CancellationToken`**: `string -> 'a -> CancellationToken -> Task<Returns<unit, ValidationItem>>` (build one with `satisfiesAsyncCt code message (fun value token -> ...)`), so an `HttpClient` or database call can stop early |
 
 Nested child records: `withAsyncValidator childValidator` (and `withAsyncValidatorWhen predicate childValidator`) run an asynchronous validator built with `createAsyncValidatorFor` on a child property and prefix the paths (`"person.email"`); a `null` child is reported as `"person"`. With `withAsyncValidator` the nested validator runs with `CancellationToken.None` (its check has no token): cancelling the parent stops it from starting further checks, but a nested validator already running finishes. Use `withAsyncValidatorCt` (and `withAsyncValidatorWhenCt`) inside `validateAsyncCt` to forward the token to the nested checks. Every operation behaves like its synchronous namesake (the tests compare them on a grid of 144 profiles).
 
@@ -375,12 +381,12 @@ let validateSignUp =
     }
 
 // Task<Returns<SignUp, ValidationItem>>, ready for returnsTask { }:
-let result = validateSignUp signUp ct |> Validation.toReturnsWithAsync signUp
+let result = validateSignUp signUp ct |> ReturnsTask.map (fun () -> signUp)
 ```
 
-It reports **exactly what the synchronous validator reports for the same checks**: every failing check, and the errors in **declaration order**, never in completion order. It uses the same engine as `ReturnsTask.traverseArrayParallel` ([§5.13](#513-multitasking-parallel-and-asynchronous-130)), so the same rules apply: the checks must be safe to run concurrently; an exception in a check faults the task, unwrapped, with the one of the earliest declared check; a cancelled token raises `OperationCanceledException`; a `null` record is an `isNotNull` error. `Validation.toReturnsAsync` and `toReturnsWithAsync` bridge the task to `Returns`.
+It reports **exactly what the synchronous validator reports for the same checks**: every failing check, and the errors in **declaration order**, never in completion order. It uses the same engine as `ReturnsTask.traverseArrayParallel` ([§5.13](#513-multitasking-parallel-and-asynchronous-130)), so the same rules apply: the checks must be safe to run concurrently; an exception in a check faults the task, unwrapped, with the one of the earliest declared check; a cancelled token raises `OperationCanceledException`; a `null` record is an `isNotNull` error.
 
-**`null` records (1.3.0).** A `null` record is reported as an error and no longer throws `NullReferenceException`: validating a `null` root gives `Errors [ { message = "Must not be null"; property = ""; errorCode = "isNotNull" } ]`, and a `null` child record under `withValidator` is reported under the child's own path (`"Address"`, not `"Address."`).
+**`null` records (1.3.0).** A `null` record is reported as an error and no longer throws `NullReferenceException`: validating a `null` root gives `Failure [ { message = "Must not be null"; property = ""; errorCode = "isNotNull" } ]`, and a `null` child record under `withValidator` is reported under the child's own path (`"Address"`, not `"Address."`).
 
 #### 5.12 Extensions for `Result`, `Choice` and `option`
 
@@ -626,10 +632,10 @@ let validatePerson = createValidatorFor<Person>() {
 }
 
 validatePerson { name = "Alice"; age = 30; email = Some "alice@test.com" }
-// Ok
+// Success ((), [])
 
 validatePerson { name = ""; age = 200; email = None }
-// Errors [ { property = "name"; errorCode = "isNotEmptyOrWhitespace"; ... }
+// Failure [ { property = "name"; errorCode = "isNotEmptyOrWhitespace"; ... }
 //          { property = "age";  errorCode = "isLessThan"; ... }
 //          { property = "email"; errorCode = "validatorRequired"; ... } ]
 // -- every failing property reported at once, not just the first one.
@@ -860,7 +866,7 @@ report (design hot cold 0.01)
 Things to notice:
 
 - **Invalid inputs:** the third case reports all three bad inputs at once, even though they come from two different streams and a scalar.
-- **Warning order:** in the second case the warnings come out newest first, because `let!`/`>>=` put each later step's warnings in front.
+- **Warning order:** in the second case the warnings come out in the order they were raised.
 - **Calculation errors:** a temperature cross is a failure of the calculation itself, found only after the inputs have been accepted, so it stops the sequential part.
 
 A longer version, with layered and remapped error messages, is in [`examples/Examples.Returns.HeatExchanger.fsx`](https://github.com/GianFossi/ROP/blob/master/examples/Examples.Returns.HeatExchanger.fsx).
@@ -876,10 +882,10 @@ Each pitfall below was found in real use or while testing this library.
 | 3 | Thousands of `&&&` validators that all warn | quadratic in the number of warnings (4,000 validators allocate 257 MB) | `Returns.validateAll` (0.8 MB) |
 | 4 | `warnIf p $"Re = {re}"` / `filter p $"…"` | the string is formatted on **every** call, even when `p` is false (the common case) | `warnIfLazy`, `warnIfWith` or `filterWith` |
 | 5 | `traverseList` where fail-fast was meant, or the reverse | `traverseList` **runs every element** and accumulates; the `FailFast` variants stop | pick the variant deliberately (see §5.6) |
-| 6 | Expecting one warning order everywhere | `>>=`/`let!` put the newest first; traversals, loops and `foldSteps` are chronological | see [Where warnings and errors go](#where-warnings-and-errors-go); sort at the edge |
+| 6 | Taking `List.head` of a `Failure` as "the error" | it may be a warning raised before the failure | look for the message you need, or keep warnings and errors as different cases of your message type |
 | 7 | Expecting `zip` to accumulate | `zip ea eb` returns only `ea` | `map2 (fun a b -> a, b)` or `and!` |
 | 8 | `toPlainResult`, `toOption`, `defaultValue`, `valueOrFailwith` | the warnings are silently lost | `toResult` keeps them, or deal with them first (`failOnWarnings`, `successTee`) |
-| 9 | `open ROP.Validation` in a file that uses `Result` | `ValidationState.Ok` hides `Result.Ok`, which gives type errors such as "expected Result… but was ValidationState" | open `ROP.Validation` last and write `Result.Ok`/`Result.Error`, or keep validation in its own module |
+| 9 | A custom validator returning `Failure` with only `open ROP.Validation` | `Failure` is then FSharp.Core's exception function: confusing type errors | also `open ROP` |
 | 10 | `open ROP.Returns.Operators` in numeric code | `&&&` hides the bitwise AND on integers | use `%` or `Microsoft.FSharp.Core.Operators.(&&&)`, or open the operators only where needed |
 | 11 | Interpolated numbers in messages: `$"{x}"` | follows the current culture, so an Italian machine prints `115,2`, and floats print every digit (`115,20000000000002`) | `sprintf "%.1f" x`, which is invariant and formatted |
 | 12 | Validating a `null` record with the DSL *(before 1.3.0)* | `NullReferenceException` | upgrade to 1.3.0: a `null` record is now reported as an `isNotNull` error |
@@ -1015,6 +1021,7 @@ ROP/
 │   └── benchmarks.yml         # weekly / on-demand benchmarks with the allocation gate
 ├── src/                       # the library
 │   ├── ROP.fsproj
+│   ├── Messages.fs            # message collection with constant-time append
 │   ├── Returns.fs             # core type + operators + `returns { }` CE builder
 │   ├── Returns.Parallel.fs    # `ReturnsParallel`: CPU-bound parallel traversals
 │   ├── Returns.Task.fs        # `ReturnsTask` + `returnsTask { }`: async, bounded-parallel and cancellable
@@ -1276,28 +1283,32 @@ This file is packed into the NuGet package (`PackageReadmeFile` in `src/ROP.fspr
 - [x] **BenchmarkDotNet suite in CI:** `Bench/Benchmarks`, run weekly and on demand by `.github/workflows/benchmarks.yml`, reports kept as artifacts. *Done in 1.3.0.*
 - [ ] **Repository clean-up:** remove or move the obsolete files (`src/Validate (OBSOLETE).fs`; the old installer project `Setup/` has been removed). The `.fsx` examples were renamed, moved to `examples/` and are now checked by CI.
 
-#### Version 3.0 (breaking changes, planned together)
+#### Version 3.0
 
-- [ ] **Replace `'TMessage list` with a dedicated message collection.** Today's lists force every append to the end (`warnIf`, `&&&`, `apply`) to copy the whole list, which causes the quadratic pitfalls, and they make traversals accumulate in reverse and reverse again. A dedicated `Messages<'M>` type would fix this. Two candidates: *Branch `v3`: the `Messages<'M>` rope exists and is tested (`src/Messages.fs`); `Returns` does not use it yet.*
-  - a small **rope or chunked tree**, with O(1) append and concat, materialized in order only when read;
-  - a **catenable deque**.
-
-  Either would make every combinator linear by construction. It would also make a `[<Struct>] Returns` realistic: an empty message collection could be a null or a default value, so a clean success would allocate nothing (see [§8](#8-performance-and-zero-allocation-paths)).
-- [ ] **One ordering rule.** All combinators would keep warnings in chronological order, including `>>=` and `let!`. Today these put the newest first, while traversals and loops are chronological ([§3](#where-warnings-and-errors-go)).
-- [ ] **Failures that cannot be empty.** `Failure` would hold a non-empty collection, so `Failure []` could not be constructed.
-- [ ] **Optional severity or separate message types.** For example, `Returns<'T,'W,'E>` with distinct warning and error types, or a severity carried by the message.
-- [x] **Naming clean-up** *(done on branch `v3`)*:
-  - `isSucceeded` → `isSuccess`;
-  - `warnmany`/`failmany` → `warnMany`/`failMany`;
-  - `jointMessages` → `appendMessages`;
-  - typos in parameter names (`failureMesssage`, `'SuccesState`).
-- [ ] **Validation DSL returns `Returns`,** and its `Ok`/`Errors` cases are renamed so they no longer hide `Result.Ok`.
+- [x] **Messages in a dedicated collection** (`Messages<'M>`, a rope with constant-time append). A `[<Struct>] Returns` was not attempted. *Done in 3.0.*
+- [x] **One ordering rule:** messages are chronological. *Done in 3.0.*
+- [x] **Failures that cannot be empty.** *Done in 3.0.*
+- [x] **Severity or separate message types:** decided to keep a single `'TMessage`; put the severity in your message type.
+- [x] **Naming clean-up:** `isSuccess`, `warnMany`, `failMany`, `appendMessages`, parameter typos. *Done in 3.0.*
+- [x] **Validation DSL returns `Returns`.** *Done in 3.0.*
 - [x] **Remove the `Result.Extension` duplicates of FSharp.Core** and rename `ROP.Result.fold`. *Done, see the changelog.*
 - [ ] **Review the `Choice` extensions**, which are rarely used, for removal or a separate package.
 
 Contributions and discussion: <https://github.com/GianFossi/ROP/issues>.
 
 ### 14. Changelog
+
+#### 3.0.0
+
+Breaking changes:
+
+- Messages are **chronological** in every combinator, including `>>=`, `let!`, `>=>` and `filter`: in a `Failure`, earlier warnings come before the errors.
+- `Returns` stores a `Messages<'M>` collection; the union cases are `Succeeded` and `Failed`. `Success` and `Failure` remain as patterns and constructors with lists, so source code does not change.
+- A `Failure` cannot be empty.
+- Validators return `Returns<unit, ValidationItem>`; `ValidationState` (`Ok`/`Errors`) and the `toReturns...` functions are removed.
+- Renamed: `isSuccess`, `warnMany`, `failMany`, `appendMessage`, `appendMessages`.
+
+Allocation: accumulating warnings or validation errors costs a few bytes more per message than the former lists.
 
 #### 2.0.0
 
