@@ -1,6 +1,23 @@
-﻿
+﻿// ****************************************************************************************************** //
+// ****************************************************************************************************** //
+// Author:   G.L. Anfossi (Gian-Luca Anfossi).
+// Date:     02/12/2021
+// Purpose:  Experiment with the validation DSL on a cylinder geometry.
+//
+// REVISIONS:
+//
+// 02/12/2021: Project files added to the repository.
+// 15/12/2021: General update.
+// 08/12/2026: Standard file header and code comments.
+// 08/12/2026: Load the files required by Validation.fs.
+// ****************************************************************************************************** //
+// ****************************************************************************************************** //
+
 // ------------------------------------------------------------------------------------------------------ //
 
+// Validation.fs uses Returns and ReturnsTask, which must be loaded before it.
+#load "Returns.fs"
+#load "Returns.Task.fs"
 #load "Validation.fs"
 
 // ------------------------------------------------------------------------------------------------------ //
@@ -15,6 +32,11 @@ type Cylinder( id, od, l ) =
     member this.od=od
     member this.l=l
 
+    /// <summary>Builds a cylinder and validates its geometry.</summary>
+    /// <param name="id">Inside diameter.</param>
+    /// <param name="od">Outside diameter.</param>
+    /// <param name="l">Length.</param>
+    /// <returns>The validation outcome.</returns>
     static member builder( id, od, l ) =
 
         let validateCylinder = createValidatorFor<Cylinder>() {
@@ -27,6 +49,7 @@ type Cylinder( id, od, l ) =
                 validate (fun o -> o.l) [
                     isGreaterThan 0.0
                 ]
+                // Cross-field rule: it needs the whole object.
                 validate (fun o -> o) [
                     withFunction (fun o ->
                         if o.od <= o.id

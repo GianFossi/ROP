@@ -1,3 +1,21 @@
+// ****************************************************************************************************** //
+// ****************************************************************************************************** //
+// Author:   G.L. Anfossi (Gian-Luca Anfossi).
+// Date:     02/12/2021
+// Purpose:  Main Expecto test suite and entry point of the test executable.
+//
+// REVISIONS:
+//
+// 02/12/2021: Project files added to the repository.
+// 02/04/2026: Tests for all modules.
+// 27/05/2026: Tests for bug fixes and pipeline helpers.
+// 19/09/2026: warnIfLazy and warnIfWith.
+// 23/09/2026: Tests for 1.1.0 and 1.2.0, equivalence tests.
+// 08/12/2026: Tests for 1.3.0 and registration of the new suites.
+// 08/12/2026: Standard file header and code comments.
+// ****************************************************************************************************** //
+// ****************************************************************************************************** //
+
 module Tests
 
 open Expecto
@@ -9,15 +27,28 @@ open Returns.Operators
 // Helpers
 // ============================================================
 
+/// <summary>Whether a result is a Success.</summary>
+/// <param name="r">The result.</param>
+/// <returns>See summary.</returns>
 let isSuccess r = match r with | Success _ -> true | _ -> false
+/// <summary>Whether a result is a Failure.</summary>
+/// <param name="r">The result.</param>
+/// <returns>See summary.</returns>
 let isFailure r = match r with | Failure _ -> true | _ -> false
+/// <summary>Value of a Success; raises otherwise.</summary>
+/// <param name="r">The result.</param>
+/// <returns>See summary.</returns>
 let successValue r = match r with | Success (v,_) -> v | _ -> failwith "Expected Success"
+/// <summary>Errors of a Failure; raises otherwise.</summary>
+/// <param name="r">The result.</param>
+/// <returns>See summary.</returns>
 let failureMessages r = match r with | Failure msgs -> msgs | _ -> failwith "Expected Failure"
 
 // ============================================================
 // Returns module tests
 // ============================================================
 
+/// <summary>Test suite: Returns - Creation.</summary>
 let returnsCreationTests =
     testList "Returns - Creation" [
 
@@ -57,6 +88,7 @@ let returnsCreationTests =
         }
     ]
 
+/// <summary>Test suite: Returns - Predicates.</summary>
 let returnsPredicateTests =
     testList "Returns - Predicates" [
 
@@ -89,6 +121,7 @@ let returnsPredicateTests =
         }
     ]
 
+/// <summary>Test suite: Returns - Default.</summary>
 let returnsDefaultTests =
     testList "Returns - Default" [
 
@@ -113,6 +146,7 @@ let returnsDefaultTests =
         }
     ]
 
+/// <summary>Test suite: Returns - valueOrFailwith.</summary>
 let returnsValueOrFailwithTests =
     testList "Returns - valueOrFailwith" [
 
@@ -127,6 +161,7 @@ let returnsValueOrFailwithTests =
         }
     ]
 
+/// <summary>Test suite: Returns - failOnWarnings.</summary>
 let returnsFailOnWarningsTests =
     testList "Returns - failOnWarnings" [
 
@@ -149,6 +184,7 @@ let returnsFailOnWarningsTests =
         }
     ]
 
+/// <summary>Test suite: Returns - tryCatch.</summary>
 let returnsTryCatchTests =
     testList "Returns - tryCatch" [
 
@@ -165,6 +201,7 @@ let returnsTryCatchTests =
         }
     ]
 
+/// <summary>Test suite: Returns - Conversions.</summary>
 let returnsConversionTests =
     testList "Returns - Conversions" [
 
@@ -259,6 +296,7 @@ let returnsConversionTests =
         }
     ]
 
+/// <summary>Test suite: Returns - either.</summary>
 let returnsEitherTests =
     testList "Returns - either" [
 
@@ -273,6 +311,7 @@ let returnsEitherTests =
         }
     ]
 
+/// <summary>Test suite: Returns - jointMessages / jointMessage.</summary>
 let returnsJointMessagesTests =
     testList "Returns - jointMessages / jointMessage" [
 
@@ -298,6 +337,7 @@ let returnsJointMessagesTests =
         }
     ]
 
+/// <summary>Test suite: Returns - bind.</summary>
 let returnsBindTests =
     testList "Returns - bind" [
 
@@ -337,6 +377,7 @@ let returnsBindTests =
         }
     ]
 
+/// <summary>Test suite: Returns - apply.</summary>
 let returnsApplyTests =
     testList "Returns - apply" [
 
@@ -375,6 +416,7 @@ let returnsApplyTests =
         }
     ]
 
+/// <summary>Test suite: Returns - map / map2 / map3 / map4.</summary>
 let returnsMapTests =
     testList "Returns - map / map2 / map3 / map4" [
 
@@ -413,6 +455,7 @@ let returnsMapTests =
         }
     ]
 
+/// <summary>Test suite: Returns - mapMessages.</summary>
 let returnsMapMessagesTests =
     testList "Returns - mapMessages" [
 
@@ -431,6 +474,7 @@ let returnsMapMessagesTests =
         }
     ]
 
+/// <summary>Test suite: Returns - flatten.</summary>
 let returnsFlattenTests =
     testList "Returns - flatten" [
 
@@ -450,6 +494,7 @@ let returnsFlattenTests =
         }
     ]
 
+/// <summary>Test suite: Returns - merge.</summary>
 let returnsMergeTests =
     testList "Returns - merge" [
 
@@ -483,6 +528,7 @@ let returnsMergeTests =
         }
     ]
 
+/// <summary>Test suite: Returns - fold.</summary>
 let returnsFoldTests =
     testList "Returns - fold" [
 
@@ -504,6 +550,7 @@ let returnsFoldTests =
         }
     ]
 
+/// <summary>Test suite: Returns - partition.</summary>
 let returnsPartitionTests =
     testList "Returns - partition" [
 
@@ -527,6 +574,7 @@ let returnsPartitionTests =
         }
     ]
 
+/// <summary>Test suite: Returns - zip.</summary>
 let returnsZipTests =
     testList "Returns - zip" [
 
@@ -550,6 +598,7 @@ let returnsZipTests =
         }
     ]
 
+/// <summary>Test suite: Returns - compose / &gt;&gt;= / &gt;=&gt; / &lt;=&lt;.</summary>
 let returnsComposeTests =
     testList "Returns - compose / >>= / >=> / <=<" [
 
@@ -590,6 +639,7 @@ let returnsComposeTests =
         }
     ]
 
+/// <summary>Test suite: Returns - plus / &amp;&amp;&amp; operator.</summary>
 let returnsPlusTests =
     testList "Returns - plus / &&& operator" [
 
@@ -622,6 +672,7 @@ let returnsPlusTests =
         }
     ]
 
+/// <summary>Test suite: Returns - tee / eitherTee / successTee / failureTee.</summary>
 let returnsTeeTests =
     testList "Returns - tee / eitherTee / successTee / failureTee" [
 
@@ -661,6 +712,7 @@ let returnsTeeTests =
         }
     ]
 
+/// <summary>Test suite: Returns - Active Patterns (Pass|Warn|Fail).</summary>
 let returnsActivePatternTests =
     testList "Returns - Active Patterns (Pass|Warn|Fail)" [
 
@@ -688,6 +740,7 @@ let returnsActivePatternTests =
         }
     ]
 
+/// <summary>Test suite: Returns - ToString.</summary>
 let returnsToStringTests =
     testList "Returns - ToString" [
 
@@ -717,6 +770,7 @@ let returnsToStringTests =
 // ReturnsBuilder computation expression tests
 // ============================================================
 
+/// <summary>Test suite: ReturnsBuilder - computation expression.</summary>
 let returnsBuilderTests =
     testList "ReturnsBuilder - computation expression" [
 
@@ -771,6 +825,7 @@ let returnsBuilderTests =
         }
     ]
 
+/// <summary>Test suite: Returns - warnIf.</summary>
 let returnsWarnIfTests =
     testList "Returns - warnIf" [
 
@@ -890,6 +945,7 @@ let returnsWarnIfTests =
         }
     ]
 
+/// <summary>Test suite: Returns - mapWarnings / mapErrors.</summary>
 let returnsMapWarningsErrorsTests =
     testList "Returns - mapWarnings / mapErrors" [
 
@@ -931,6 +987,7 @@ let returnsMapWarningsErrorsTests =
         }
     ]
 
+/// <summary>Test suite: Returns - validateAll.</summary>
 let returnsValidateAllTests =
     testList "Returns - validateAll" [
 
@@ -974,6 +1031,7 @@ let returnsValidateAllTests =
         }
     ]
 
+/// <summary>Test suite: ReturnsBuilder - and! parallel binding.</summary>
 let returnsAndBangTests =
     testList "ReturnsBuilder - and! parallel binding" [
 
@@ -1023,6 +1081,7 @@ let returnsAndBangTests =
 // Result.Extension module tests
 // ============================================================
 
+/// <summary>Test suite: Result.Extension.</summary>
 let resultExtensionTests =
     testList "Result.Extension" [
 
@@ -1190,6 +1249,7 @@ let resultExtensionTests =
 // Choice.Extension module tests
 // ============================================================
 
+/// <summary>Test suite: Choice.Extension.</summary>
 let choiceExtensionTests =
     testList "Choice.Extension" [
 
@@ -1325,6 +1385,7 @@ let choiceExtensionTests =
 // Option.Extension module tests
 // ============================================================
 
+/// <summary>Test suite: Option.Extension.</summary>
 let optionExtensionTests =
     testList "Option.Extension" [
 
@@ -1443,6 +1504,7 @@ type TestBox =
         label: string
     }
 
+/// <summary>Test suite: Validation - Basic Validators.</summary>
 let validationBasicValidatorTests =
     testList "Validation - Basic Validators" [
 
@@ -1533,6 +1595,7 @@ let validationBasicValidatorTests =
         }
     ]
 
+/// <summary>Test suite: Validation - Collection Validators.</summary>
 let validationCollectionValidatorTests =
     testList "Validation - Collection Validators" [
 
@@ -1626,6 +1689,7 @@ let validationCollectionValidatorTests =
         }
     ]
 
+/// <summary>Test suite: Validation - String Validators.</summary>
 let validationStringValidatorTests =
     testList "Validation - String Validators" [
 
@@ -1656,6 +1720,7 @@ let validationStringValidatorTests =
         }
     ]
 
+/// <summary>Test suite: Validation - ValidatorBuilder.</summary>
 let validationBuilderTests =
     testList "Validation - ValidatorBuilder" [
 
@@ -1833,6 +1898,7 @@ let validationBuilderTests =
 // Integration tests (end-to-end using computation expression)
 // ============================================================
 
+/// <summary>Test suite: Integration - End-to-end.</summary>
 let integrationTests =
     testList "Integration - End-to-end" [
 
@@ -1906,6 +1972,7 @@ let integrationTests =
 // v1.1.0 additions
 // ============================================================
 
+/// <summary>Test suite: ReturnsBuilder - for loops.</summary>
 let returnsBuilderForLoopTests =
     testList "ReturnsBuilder - for loops" [
 
@@ -1947,6 +2014,7 @@ let returnsBuilderForLoopTests =
         }
     ]
 
+/// <summary>Test suite: Returns - warnIfLazy.</summary>
 let returnsWarnIfLazyTests =
     testList "Returns - warnIfLazy" [
 
@@ -1980,6 +2048,7 @@ let returnsWarnIfLazyTests =
         }
     ]
 
+/// <summary>Test suite: Returns - ofPlainResult / toPlainResult.</summary>
 let returnsPlainResultTests =
     testList "Returns - ofPlainResult / toPlainResult" [
 
@@ -2006,6 +2075,7 @@ let returnsPlainResultTests =
         }
     ]
 
+/// <summary>Test suite: Returns - dedupeWarnings / summariseWarnings.</summary>
 let returnsAggregationTests =
     testList "Returns - dedupeWarnings / summariseWarnings" [
 
@@ -2037,6 +2107,7 @@ let returnsAggregationTests =
         }
     ]
 
+/// <summary>Test suite: Returns - withContextBy.</summary>
 let returnsWithContextTests =
     testList "Returns - withContextBy" [
 
@@ -2060,6 +2131,7 @@ let returnsWithContextTests =
         }
     ]
 
+/// <summary>Test suite: Returns - traverseList / traverseListFailFast / traverseArray / traverseArrayFailFast.</summary>
 let returnsTraverseVariantsTests =
     // Fails on odd numbers, warns on every element.
     let check (x: int) : Returns<int,string> =
@@ -2104,6 +2176,7 @@ let returnsTraverseVariantsTests =
         }
     ]
 
+/// <summary>Test suite: Testing - assertion helpers.</summary>
 let testingModuleTests =
     // Runs an assertion that is expected to throw, and returns the exception message.
     let messageOf (f: unit -> 'a) =
@@ -2171,6 +2244,7 @@ let testingModuleTests =
 // ============================================================
 
 
+/// <summary>Test suite: Returns - filter.</summary>
 let returnsFilterTests =
     testList "Returns - filter" [
 
@@ -2220,6 +2294,7 @@ let returnsFilterTests =
         }
     ]
 
+/// <summary>Test suite: Returns - recover.</summary>
 let returnsRecoverTests =
     testList "Returns - recover" [
 
@@ -2281,6 +2356,7 @@ module Ported =
     // Returns - traverseList / sequenceList
     // ============================================================
 
+    /// <summary>Test suite: Returns - traverseList / sequenceList.</summary>
     let returnsTraverseListTests =
         testList "Returns - traverseList / sequenceList" [
 
@@ -2341,6 +2417,7 @@ module Ported =
     // Returns - log
     // ============================================================
 
+    /// <summary>Test suite: Returns - log.</summary>
     let returnsLogTests =
         testList "Returns - log" [
 
@@ -2379,6 +2456,7 @@ module Ported =
     // Result.Extension — map2 / map3 / map4 / mapError / flatten / merge / zip / partition
     // ============================================================
 
+    /// <summary>Test suite: Result.Extension - map2 / map3 / map4 / mapError / flatten / merge / zip / partition.</summary>
     let resultExtMapAdvancedTests =
         testList "Result.Extension - map2 / map3 / map4 / mapError / flatten / merge / zip / partition" [
 
@@ -2520,6 +2598,7 @@ module Ported =
     // Result.Extension — fold / foldList
     // ============================================================
 
+    /// <summary>Test suite: Result.Extension - fold / foldList.</summary>
     let resultExtFoldTests =
         testList "Result.Extension - fold / foldList" [
 
@@ -2570,6 +2649,7 @@ module Ported =
     // Result.Extension — eitherTee / successTee / failureTee / tee / log
     // ============================================================
 
+    /// <summary>Test suite: Result.Extension - tee / eitherTee / successTee / failureTee / log.</summary>
     let resultExtTeeLogTests =
         testList "Result.Extension - tee / eitherTee / successTee / failureTee / log" [
 
@@ -2634,6 +2714,7 @@ module Ported =
     // Result.Extension — compose / >>= / >=> / protect
     // ============================================================
 
+    /// <summary>Test suite: Result.Extension - compose / &gt;&gt;= / &gt;=&gt; / protect.</summary>
     let resultExtComposeTests =
         testList "Result.Extension - compose / >>= / >=> / protect" [
 
@@ -2713,6 +2794,7 @@ module Ported =
     type Part   = { Mass: float; Length: float }
     type Vessel = { Pressure: float; Temperature: float; Volume: float }
 
+    /// <summary>Test suite: Integration - Complex object construction and calculation pipeline.</summary>
     let integrationComplexTests =
         testList "Integration - Complex object construction and calculation pipeline" [
 
@@ -2835,22 +2917,29 @@ module Ported =
 module Reference =
 
     // bind / jointMessages as they were before commit 019d2f0 (through `either` with local lambdas).
+    /// <summary>Reference copy of the earlier jointMessages.</summary>
     let jointMessages (messages: 'm list) (returns: Returns<'s,'m>) =
         let fSuccess (x, msgs) = Success (x, msgs @ messages)
         let fFailure errs = Failure (errs @ messages)
         Returns.either fSuccess fFailure returns
 
+    /// <summary>Reference copy of the earlier bind.</summary>
     let bind (f: 'a -> Returns<'b,'m>) (returns: Returns<'a,'m>) =
         let fSuccess (s, msgs) = f s |> jointMessages msgs
         let fFailure msgs = Failure msgs
         Returns.either fSuccess fFailure returns
 
+    /// <summary>Reference map2 built on apply.</summary>
     let map2 f r1 r2 = Returns.ok f |> Returns.apply <| r1 |> Returns.apply <| r2
+    /// <summary>Reference map3 built on apply.</summary>
     let map3 f r1 r2 r3 = Returns.ok f |> Returns.apply <| r1 |> Returns.apply <| r2 |> Returns.apply <| r3
+    /// <summary>Reference map4 built on apply.</summary>
     let map4 f r1 r2 r3 r4 = Returns.ok f |> Returns.apply <| r1 |> Returns.apply <| r2 |> Returns.apply <| r3 |> Returns.apply <| r4
 
+    /// <summary>Reference &amp;&amp;&amp; built on plus.</summary>
     let andAnd f1 f2 = Returns.plus (fun s1 _ -> s1) (fun e1 e2 -> e1 @ e2) f1 f2
 
+    /// <summary>Reference copy of the earlier fold.</summary>
     let fold folder (state: Returns<'S,'M>) (returns: Returns<'T,'M> seq) =
         let revAppend xs ys = List.fold (fun acc x -> x :: acc) ys xs
         let mutable acc =
@@ -2868,6 +2957,7 @@ module Reference =
         | Choice1Of2 (s, msgsRev) -> Success (s, List.rev msgsRev)
         | Choice2Of2 errsRev      -> Failure (List.rev errsRev)
 
+    /// <summary>Reference copy of the earlier traverseList.</summary>
     let traverseList (f: 'a -> Returns<'b,'m>) (inputs: 'a list) : Returns<'b list,'m> =
         let revAppend xs ys = List.fold (fun acc x -> x :: acc) ys xs
         let folder state current =
@@ -2880,6 +2970,7 @@ module Reference =
         | Success (acc, msgsRev) -> Success (List.rev acc, List.rev msgsRev)
         | Failure errsRev        -> Failure (List.rev errsRev)
 
+    /// <summary>Reference copy of the earlier fail-fast traversal.</summary>
     let traverseListFailFast (f: 'a -> Returns<'b,'m>) (inputs: 'a list) : Returns<'b list,'m> =
         let revAppend xs ys = List.fold (fun acc x -> x :: acc) ys xs
         let rec loop valuesRev msgsRev remaining =
@@ -2891,6 +2982,7 @@ module Reference =
                 | Failure errs      -> Failure (List.rev msgsRev @ errs)
         loop [] [] inputs
 
+    /// <summary>Reference copy of the earlier validateAll.</summary>
     let validateAll (validators: ('a -> Returns<unit,'m>) list) (value: 'a) : Returns<'a,'m> =
         let results = validators |> List.map (fun v -> v value)
         let errors  = results |> List.collect (fun r -> match r with | Failure msgs -> msgs | _ -> [])
@@ -2920,6 +3012,7 @@ let rec shapeLists maxLen : Returns<int,string> list list =
               for head in shapes $"[{maxLen}]" maxLen do
                   yield head :: tail ]
 
+/// <summary>Test suite: Returns - foldSteps.</summary>
 let returnsFoldStepsTests =
     testList "Returns - foldSteps" [
 
@@ -2968,6 +3061,7 @@ let returnsFoldStepsTests =
 /// FSharp.Core's own Result module, spelled out: `Result.x` alone is ambiguous with ROP.Result once `open ROP` is in scope.
 module FsCoreResult = Microsoft.FSharp.Core.Result
 
+/// <summary>Test suite: Returns - single-value functions (iter / exists / forall / contains / count / toList / toArray / toValueOption / foldValue / foldBack).</summary>
 let returnsSingleValueTests =
     let all = shapes "" 7                       // every shape, value 7
     let toPlain = Returns.toPlainResult         // Returns -> Result<int, string list>
@@ -3108,6 +3202,7 @@ type NestedBox =
         items: TestBox list
     }
 
+/// <summary>Test suite: Validation - bridge to Returns (toReturns / toReturnsWith).</summary>
 let validationReturnsBridgeTests =
     let validateBox = createValidatorFor<TestBox>() {
         validate (fun o -> o.width) [ isGreaterThan 0.0 ]
@@ -3165,6 +3260,7 @@ let validationReturnsBridgeTests =
         }
     ]
 
+/// <summary>Test suite: Validation - null records are reported, not thrown.</summary>
 let validationNullGuardTests =
     let validateBox = createValidatorFor<TestBox>() {
         validate (fun o -> o.width) [ isGreaterThan 0.0 ]
@@ -3207,6 +3303,7 @@ let validationNullGuardTests =
         }
     ]
 
+/// <summary>Test suite: Performance rewrites - equivalence with previous implementations.</summary>
 let performanceEquivalenceTests =
     testList "Performance rewrites - equivalence with previous implementations" [
 
@@ -3345,9 +3442,14 @@ let performanceEquivalenceTests =
 // Entry point
 // ============================================================
 
+/// <summary>Entry point: collects every suite and runs it with Expecto.</summary>
+/// <param name="argv">Expecto command-line arguments.</param>
+/// <returns>Zero when every test passes.</returns>
 [<EntryPoint>]
 let main argv =
+    /// <summary>Test suite: All Tests.</summary>
     let allTests =
+        // Every suite must be listed here, otherwise it is silently not run.
         testList "All Tests" [
             returnsCreationTests
             returnsPredicateTests

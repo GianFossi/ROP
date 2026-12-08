@@ -1,4 +1,19 @@
-﻿// ------------------------------------------------------------------------------------------------------ //
+﻿// ****************************************************************************************************** //
+// ****************************************************************************************************** //
+// Author:   G.L. Anfossi (Gian-Luca Anfossi).
+// Date:     02/12/2021
+// Purpose:  Examples of creating, mapping and composing Returns values.
+//
+// REVISIONS:
+//
+// 02/12/2021: Project files added to the repository.
+// 15/12/2021: General update.
+// 08/07/2026: Script errors resolved.
+// 08/12/2026: Standard file header and code comments.
+// ****************************************************************************************************** //
+// ****************************************************************************************************** //
+
+// ------------------------------------------------------------------------------------------------------ //
 
 #load "Returns.fs"
 
@@ -14,12 +29,20 @@ open Returns.Operators
 
 // ------------------------------------------------------------------------------------------------------ //
 
+/// <summary>Sample value.</summary>
 let value = 10
 
+/// <summary>Builds one warning text.</summary>
+/// <param name="x">Unused.</param>
+/// <returns>The text.</returns>
 let msg x = sprintf "Warning! The specified value is %d" value
 
+/// <summary>Builds two warning texts.</summary>
+/// <param name="x">Unused.</param>
+/// <returns>The texts.</returns>
 let msgs x = [ sprintf "Warning! The specified value is %d" value ; "I have added another warning!" ]
 
+/// <summary>Sample errors.</summary>
 let errs = [ "Error1!"; "Error2!"; "Error3!" ]
 
 Returns.ok<int,string> value // Success (10, [])
@@ -34,6 +57,9 @@ Returns.failmany<int,string> errs // Failure ["Error1!"; "Error2!"; "Error3!"]
 
 // ------------------------------------------------------------------------------------------------------ //
 
+/// <summary>Doubles a number.</summary>
+/// <param name="x">Input.</param>
+/// <returns>2x.</returns>
 let func x = x * 2.0
 
 Returns.ok<double,string> 5.0 |> Returns.map func // Success (10.0, [])
@@ -56,19 +82,34 @@ type Messages =
 | IsEven
 
 // Even numbers are divisible by 2.
+/// <summary>Whether a number is even.</summary>
+/// <param name="x">Number.</param>
+/// <returns>True when even.</returns>
 let isEven x = (x % 2) = 0
 
 // Odd numbers are not even.
+/// <summary>Whether a number is odd.</summary>
+/// <param name="x">Number.</param>
+/// <returns>True when odd.</returns>
 let isOdd x = isEven x = false
 
+/// <summary>Rejects even numbers, warns that the number is odd.</summary>
+/// <param name="x">Number.</param>
+/// <returns>Warned value or Failure.</returns>
 let checkIsEven (x:int) = 
     if isEven x  then Returns.fail Messages.IsEven
     else Returns.warn Messages.IsOdd x
 
+/// <summary>Rejects negative numbers.</summary>
+/// <param name="x">Number.</param>
+/// <returns>Value or Failure.</returns>
 let checkIsNegative (x:int) = 
     if x < 0  then Returns.fail Messages.IsNegativeValue
     else Returns.ok x
 
+/// <summary>Rejects numbers with magnitude above 10.</summary>
+/// <param name="x">Number.</param>
+/// <returns>Value or Failure.</returns>
 let checkIsLargerThan10 (x:int) = 
     if Math.Abs( x ) > 10  then Returns.fail ( Messages.AbsoluteValueExceed 10 )
     else Returns.ok x
@@ -81,21 +122,25 @@ Returns.ok -9 >>= checkIsEven >>= checkIsNegative >>= checkIsLargerThan10 //  Fa
 Returns.ok -20 >>= checkIsEven >>= checkIsNegative >>= checkIsLargerThan10 //  Failure [IsNegativeValue; IsOdd]
 
 // Validation in SERIE (AND).
+/// <summary>Serial composition with bind.</summary>
 let combined1 = Returns.bind checkIsEven >> Returns.bind checkIsNegative >> Returns.bind checkIsLargerThan10 // f: (Returns<int,Messages> -> Returns<int,Messages>)
 Returns.ok -20 |> combined1 // Failure [IsEven]
 Returns.ok -11 |> combined1 // Failure [IsNegativeValue; IsOdd]
 
 // Validation in SERIE (AND).
+/// <summary>Serial composition with &gt;=&gt;.</summary>
 let combined2 = checkIsEven >=> checkIsNegative >=> checkIsLargerThan10 // f: (int -> Returns<int,Messages>)
 -20 |> combined2 // Failure [IsEven]
 -11 |> combined2 // Failure [IsNegativeValue; IsOdd]
 
 // Validation in SERIE (AND).
+/// <summary>Serial composition with &lt;=&lt; (right to left).</summary>
 let combined3 = checkIsLargerThan10 <=< checkIsNegative <=< checkIsEven // f: (int -> Returns<int,Messages>)
 -20 |> combined3 // Failure [IsEven]
 -11 |> combined3 // Failure [IsNegativeValue; IsOdd]
 
 // // Validation in PARALLEL (OR)
+/// <summary>Parallel composition with &amp;&amp;&amp;.</summary>
 let combined4 = checkIsLargerThan10 &&& checkIsNegative &&& checkIsEven // f: (int -> Returns<int,Messages>)
 -100 |> combined4 // Failure [AbsoluteValueExceed 10; IsNegativeValue; IsEven]
 

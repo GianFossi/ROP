@@ -1,12 +1,20 @@
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
-// Author: G.L. Anfossi (ALO/UTEC).
+// Author:   G.L. Anfossi (Gian-Luca Anfossi).
+// Date:     18/07/2020
+// Purpose:  Extension functions and the result { } builder for the F# Result type, usable without Returns.
 //
-// REVISION HYSTORY:
+// REVISIONS:
 //
 // 18/07/2020: Start.
-// 21/11/2021: General Revision.
-//
+// 21/11/2021: General revision.
+// 02/12/2021: Project files added to the repository.
+// 15/12/2021: General update.
+// 27/05/2026: Bug fixes, duplications removed, fail-safe and performance improvements.
+// 07/07/2026: NuGet package publishing.
+// 08/07/2026: Overall check, missing features implemented and bugs fixed.
+// 08/12/2026: Duplicates of FSharp.Core Result functions marked as deprecated.
+// 08/12/2026: Standard file header and code comments.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 

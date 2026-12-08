@@ -1,11 +1,13 @@
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
-// Author: G.L. Anfossi (ALO/UTEC).
+// Author:   G.L. Anfossi (Gian-Luca Anfossi).
+// Date:     23/09/2026
+// Purpose:  Test-framework-agnostic assertion helpers for Returns (ROP.Testing).
 //
-// REVISION HYSTORY:
+// REVISIONS:
 //
 // 23/09/2026: Start.
-//
+// 08/12/2026: Standard file header and code comments.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -27,12 +29,18 @@ open System
 // ****************************************************************************************************** //
 
 // Renders a message list as one numbered line per message, so a multi-error Failure stays readable in a test report.
+/// <summary>Renders a message list as one numbered line per message.</summary>
+/// <param name="msgs">The messages.</param>
+/// <returns>The text.</returns>
 let private render (msgs: 'TMessage list) =
     msgs
     |> List.mapi (fun i m -> sprintf "  [%d] %s" (i + 1) (string m))
     |> String.concat Environment.NewLine
 
 // Renders the whole container, for "expected X but got Y" messages.
+/// <summary>Renders a whole Returns value for assertion failure messages.</summary>
+/// <param name="returns">The value to describe.</param>
+/// <returns>The text.</returns>
 let private describe (returns: Returns<'TSuccess,'TMessage>) =
     match returns with
     | Success (value, [])   -> sprintf "Success %A with no warnings" value

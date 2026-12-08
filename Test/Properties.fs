@@ -1,3 +1,16 @@
+// ****************************************************************************************************** //
+// ****************************************************************************************************** //
+// Author:   G.L. Anfossi (Gian-Luca Anfossi).
+// Date:     08/12/2026
+// Purpose:  FsCheck property tests: Returns laws and traversal equivalences.
+//
+// REVISIONS:
+//
+// 08/12/2026: Start.
+// 08/12/2026: Standard file header and code comments.
+// ****************************************************************************************************** //
+// ****************************************************************************************************** //
+
 /// Property-based tests (FsCheck): the functor, applicative and monad laws of Returns, and the equivalences
 /// between the traversal variants. Messages are strings; generated shapes cover Success with and without
 /// warnings and Failure with one or more errors.
@@ -25,8 +38,13 @@ let private genReturns : Gen<R> =
 type Generators =
     static member Returns () : Arbitrary<R> = Arb.fromGen genReturns
 
+/// <summary>FsCheck configuration: custom generator, 300 cases.</summary>
 let private config = { FsCheckConfig.defaultConfig with arbitrary = [ typeof<Generators> ]; maxTest = 300 }
 
+/// <summary>Declares a property test with the shared configuration.</summary>
+/// <param name="name">Test name.</param>
+/// <param name="p">The property.</param>
+/// <returns>The test.</returns>
 let private prop name (p: 'a) = testPropertyWithConfig config name p
 
 /// Switch functions derived from a seed, so that FsCheck can shrink and replay them.
@@ -37,6 +55,7 @@ let private switchFrom (tag: string) (k: int) : int -> R =
         | 1 -> Returns.warn tag (x + k)
         | _ -> if x % 2 = 0 then Returns.fail (tag + "!") else Returns.ok (x - k)
 
+/// <summary>Functor, monad and applicative laws.</summary>
 let returnsLawTests =
     testList "Returns - properties (laws)" [
         prop "functor identity: map id = id" (fun (r: R) -> Returns.map id r = r)
@@ -61,6 +80,7 @@ let returnsLawTests =
             r = Failure [ e1; e2 ])
     ]
 
+/// <summary>Properties of the traversals.</summary>
 let returnsTraversalPropertyTests =
     testList "Returns - properties (traversals)" [
         prop "traverseList succeeds iff every item succeeds" (fun (xs: int list) (k: int) ->
@@ -93,6 +113,7 @@ let returnsTraversalPropertyTests =
             (Returns.traverseArray f (List.toArray xs) |> Returns.map List.ofArray) = Returns.traverseList f xs)
     ]
 
+/// <summary>Parallel traversals equal the sequential ones.</summary>
 let returnsParallelPropertyTests =
     testList "Returns - properties (parallel equals sequential)" [
         prop "ReturnsParallel.traverseList = traverseList" (fun (xs: int list) (k: int) ->

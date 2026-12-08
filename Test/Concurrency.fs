@@ -1,3 +1,17 @@
+// ****************************************************************************************************** //
+// ****************************************************************************************************** //
+// Author:   G.L. Anfossi (Gian-Luca Anfossi).
+// Date:     08/12/2026
+// Purpose:  Tests of ReturnsParallel, ReturnsTask and returnsTask { }.
+//
+// REVISIONS:
+//
+// 08/12/2026: Start.
+// 08/12/2026: Cancellation, tryCatch, timeout and retry.
+// 08/12/2026: Standard file header and code comments.
+// ****************************************************************************************************** //
+// ****************************************************************************************************** //
+
 /// Tests of the multitasking support: ReturnsParallel (CPU-bound), ReturnsTask / returnsTask { } (async).
 ///
 /// The guiding property is EQUIVALENCE: whatever the scheduling, the parallel and asynchronous functions return exactly
@@ -27,6 +41,10 @@ let private awaitFault (t: Task<'T>) : exn =
     | :? AggregateException as ae -> ae.InnerException
     | e -> e
 
+/// <summary>Every shape of Returns (clean, warned, failed) built from a tag and a value.</summary>
+/// <param name="tag">Prefix of the messages.</param>
+/// <param name="value">Success value.</param>
+/// <returns>The list of shapes.</returns>
 let private shapes (tag: string) (value: int) : Returns<int,string> list =
     [ Success (value, [])
       Success (value, [ tag + "w1" ])
@@ -35,6 +53,9 @@ let private shapes (tag: string) (value: int) : Returns<int,string> list =
       Failure [ tag + "e1"; tag + "e2" ]
       Failure [] ]
 
+/// <summary>All lists of shapes up to a given length.</summary>
+/// <param name="maxLen">Maximum list length.</param>
+/// <returns>The lists.</returns>
 let rec private shapeLists maxLen : Returns<int,string> list list =
     if maxLen = 0 then [ [] ]
     else
@@ -51,7 +72,11 @@ let private catchExn (f: unit -> unit) : exn =
         failtest "expected an exception"
     with e -> e
 
+/// <summary>Parallel options with the given degree of parallelism.</summary>
+/// <param name="dop">Maximum degree of parallelism.</param>
+/// <returns>The options.</returns>
 let private opts (dop: int) = ParallelOptions(MaxDegreeOfParallelism = dop)
+/// <summary>Degrees of parallelism exercised by the tests.</summary>
 let private dops = [ 1; 2; 8 ]
 
 /// A deterministic mix of shapes by value: multiples of 7 fail, multiples of 3 warn, the rest succeed.
@@ -60,6 +85,9 @@ let private classify (x: int) : Returns<int,string> =
     elif x % 3 = 0 then Returns.warn $"w{x}" (x * 2)
     else Returns.ok (x * 2)
 
+/// <summary>Spins for a value-dependent time, so that items finish out of order.</summary>
+/// <param name="x">Seed of the delay.</param>
+/// <returns>Unit.</returns>
 let private jitter (x: int) =
     // Varies the completion order from run to run without sleeping.
     Thread.SpinWait((x * 7919 + Environment.TickCount) % 200)
@@ -75,6 +103,7 @@ let private recordIn (inFlight: int array) (maxSeen: int array) : int =
 
 // ============================================================ ReturnsParallel
 
+/// <summary>ReturnsParallel: equivalence, determinism, exceptions and cancellation.</summary>
 let returnsParallelTests =
     testList "ReturnsParallel - equivalence, determinism, exceptions, cancellation" [
 
@@ -173,6 +202,7 @@ let returnsParallelTests =
 
 // ============================================================ ReturnsTask: bind / map / builder
 
+/// <summary>ReturnsTask bind, map and the returnsTask { } builder.</summary>
 let returnsTaskBuilderTests =
     testList "ReturnsTask - bind / map / returnsTask { }" [
 
@@ -319,6 +349,7 @@ let returnsTaskBuilderTests =
 
 // ============================================================ ReturnsTask: traversals
 
+/// <summary>Asynchronous traversals equal the synchronous ones.</summary>
 let returnsTaskTraverseTests =
     let asyncId (r: Returns<int,string>) = Task.FromResult r
     let ct = CancellationToken.None
@@ -564,6 +595,7 @@ let returnsTaskCancellableTests =
         }
     ]
 
+/// <summary>tryCatch and tryCatchWith.</summary>
 let returnsTaskTryCatchTests =
     testList "ReturnsTask - tryCatch / tryCatchWith" [
         test "a successful operation gives a clean Success" {
@@ -608,6 +640,7 @@ let returnsTaskTryCatchTests =
         }
     ]
 
+/// <summary>withTimeout and retry.</summary>
 let returnsTaskTimeoutRetryTests =
     let ct = CancellationToken.None
     let policy attempts =

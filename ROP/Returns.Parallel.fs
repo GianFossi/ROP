@@ -1,9 +1,13 @@
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
-// Author: G.L. Anfossi (ALO/UTEC).
+// Author:   G.L. Anfossi (Gian-Luca Anfossi).
+// Date:     08/12/2026
+// Purpose:  CPU-bound parallel traversals over Returns (ReturnsParallel). Results are combined in input order.
 //
-// Parallel (CPU-bound) traversals over Returns. Thread-safe by construction: Returns values are immutable,
-// every mutable is local to a call, and the results are combined sequentially, in INPUT order.
+// REVISIONS:
+//
+// 08/12/2026: Start.
+// 08/12/2026: Standard file header and code comments.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -35,6 +39,12 @@ open System.Threading.Tasks
 module ReturnsParallel =
 
     // Shared engine. `failFast = false` accumulates every failure; `true` keeps the first one (by index).
+    /// <summary>Shared engine of the parallel array traversals.</summary>
+    /// <param name="failFast">True to stop at the first failure by index, false to accumulate every failure.</param>
+    /// <param name="options">Parallel.For options.</param>
+    /// <param name="switchFunction">Function applied to each item.</param>
+    /// <param name="inputs">The items.</param>
+    /// <returns>The combined result, in input order.</returns>
     let private traverseArrayCore (failFast: bool) (options: ParallelOptions) (switchFunction: 'TSuccess1 -> Returns<'TSuccess2,'TMessage>) (inputs: 'TSuccess1 array) : Returns<'TSuccess2 array,'TMessage> =
         if isNull (box options) then nullArg "options"
         if isNull (box switchFunction) then nullArg "switchFunction"

@@ -1,3 +1,17 @@
+// ****************************************************************************************************** //
+// ****************************************************************************************************** //
+// Author:   G.L. Anfossi (Gian-Luca Anfossi).
+// Date:     08/12/2026
+// Purpose:  Tests of the asynchronous validation DSL.
+//
+// REVISIONS:
+//
+// 08/12/2026: Start.
+// 08/12/2026: Further operations, cancellation, eachItemWithAsync.
+// 08/12/2026: Standard file header and code comments.
+// ****************************************************************************************************** //
+// ****************************************************************************************************** //
+
 /// Tests of the asynchronous validation DSL (createAsyncValidatorFor).
 ///
 /// The guiding property: for the same checks, the asynchronous validator reports EXACTLY what the synchronous one reports
@@ -13,10 +27,16 @@ open ROP.Validation
 
 type Person = { name: string; age: int; email: string }
 
+/// <summary>Waits for a task, failing instead of hanging after 60 s.</summary>
+/// <param name="t">The task.</param>
+/// <returns>Its result.</returns>
 let private await (t: Task<'T>) : 'T =
     if not (t.Wait(TimeSpan.FromSeconds 60.)) then failtest "timeout: the task did not complete in 60 s"
     t.Result
 
+/// <summary>Awaits a task expected to fault.</summary>
+/// <param name="t">The task.</param>
+/// <returns>The unwrapped exception.</returns>
 let private awaitFault (t: Task<'T>) : exn =
     try
         await t |> ignore
@@ -40,6 +60,7 @@ let private recordIn (inFlight: int array) (maxSeen: int array) : unit =
         if now > m && Interlocked.CompareExchange(&maxSeen.[0], now, m) <> m then bump ()
     bump ()
 
+/// <summary>Valid and invalid sample records.</summary>
 let private people =
     [ { name = "Ann"; age = 30; email = "ann@x.com" }
       { name = ""; age = 30; email = "ann@x.com" }
@@ -51,6 +72,7 @@ let private people =
 let private notTaken propertyName (v: string) =
     if v = "taken@x.com" then Errors [ { message = "E-mail already used"; property = propertyName; errorCode = "emailFree" } ] else Ok
 
+/// <summary>Synchronous reference validator.</summary>
 let private syncValidator =
     createValidatorFor<Person>() {
         validate (fun p -> p.name) [ isNotEmptyOrWhitespace ]
@@ -66,6 +88,9 @@ let private notTakenAsync (delayMs: int) =
             return notTaken propertyName v
         }
 
+/// <summary>Asynchronous validator with the same rules as the reference.</summary>
+/// <param name="dop">Concurrent checks.</param>
+/// <returns>The validator.</returns>
 let private asyncValidator (dop: int) =
     createAsyncValidatorWith<Person> dop {
         validate (fun p -> p.name) [ isNotEmptyOrWhitespace ]
@@ -74,6 +99,7 @@ let private asyncValidator (dop: int) =
         validateAsync (fun p -> p.email) [ notTakenAsync 5 ]
     }
 
+/// <summary>Asynchronous DSL against the synchronous one.</summary>
 let validationAsyncTests =
     testList "Validation - asynchronous DSL (createAsyncValidatorFor)" [
 
@@ -270,6 +296,7 @@ type Contact = | Email of string | Phone of string
 type Profile = { nick: string option; bio: string option; code: Code; contact: Contact; age: int }
 type Signup = { person: Person; referrer: Person option }
 
+/// <summary>Grid of profile records covering every combination.</summary>
 let private profiles =
     [ for nick in [ None; Some "ok"; Some "" ]
         do for bio in [ None; Some "short"; Some "" ]
@@ -278,7 +305,9 @@ let private profiles =
                     do for age in [ 10; 30 ] ->
                         { nick = nick; bio = bio; code = code; contact = contact; age = age } ]
 
+/// <summary>Unwraps the single-case Code union.</summary>
 let private unwrapCode (Code c) = c
+/// <summary>Selects the Email case; other cases are skipped.</summary>
 let private onlyEmail c = match c with Email e -> Unwrapped e | Phone _ -> Ignore
 
 /// The same rules declared with the synchronous builder (the reference) ...
@@ -315,18 +344,21 @@ let private asyncProfileAsyncChecks (dop: int) =
         validateUnrequiredAsyncWhen (fun p -> p.age >= 18) (fun p -> p.nick) [ slow isNotEmpty ]
     }
 
+/// <summary>Asynchronous nested person validator.</summary>
 let private personAsync =
     createAsyncValidatorFor<Person>() {
         validate (fun p -> p.name) [ isNotEmptyOrWhitespace ]
         validateAsync (fun p -> p.email) [ notTakenAsync 2 ]
     }
 
+/// <summary>Synchronous nested person validator.</summary>
 let private personSync =
     createValidatorFor<Person>() {
         validate (fun p -> p.name) [ isNotEmptyOrWhitespace ]
         validate (fun p -> p.email) [ notTaken ]
     }
 
+/// <summary>Required, unrequired, union, When and nested operations.</summary>
 let validationAsyncOperationsTests =
     testList "Validation - asynchronous DSL: required / unrequired / unions / When forms / nested validators" [
 
@@ -461,12 +493,14 @@ type Line = { sku: string; qty: int }
 type Order = { id: int; items: Line list }
 type Maybe = { code: string option }
 
+/// <summary>Synchronous order-line validator.</summary>
 let private lineSync =
     createValidatorFor<Line>() {
         validate (fun l -> l.sku) [ isNotEmpty ]
         validate (fun l -> l.qty) [ isGreaterThan 0 ]
     }
 
+/// <summary>Synchronous order validator.</summary>
 let private orderSync =
     createValidatorFor<Order>() {
         validate (fun o -> o.items) [ eachItemWith lineSync ]
@@ -486,17 +520,24 @@ let private lineAsync (inFlight: int array) (maxSeen: int array) =
             }) ]
     }
 
+/// <summary>Asynchronous order validator tracking the items in flight.</summary>
+/// <param name="dop">Items validated at once.</param>
+/// <param name="inFlight">Current count.</param>
+/// <param name="maxSeen">Highest count seen.</param>
+/// <returns>The validator.</returns>
 let private orderAsync (dop: int) (inFlight: int array) (maxSeen: int array) =
     createAsyncValidatorFor<Order>() {
         validateAsyncCt (fun o -> o.items) [ eachItemWithAsync dop (lineAsync inFlight maxSeen) ]
     }
 
+/// <summary>Sample orders.</summary>
 let private orders =
     [ { id = 1; items = [] }
       { id = 2; items = [ { sku = "a"; qty = 1 } ] }
       { id = 3; items = [ { sku = ""; qty = 0 }; { sku = "b"; qty = 2 }; { sku = ""; qty = 3 }; { sku = "c"; qty = -1 } ] }
       { id = 4; items = [ for i in 1 .. 40 -> { sku = (if i % 3 = 0 then "" else "s"); qty = (if i % 5 = 0 then 0 else i) } ] } ]
 
+/// <summary>Token-aware operations and eachItemWithAsync.</summary>
 let validationAsyncTokenTests =
     testList "Validation (async) - token-aware operations and eachItemWithAsync" [
 

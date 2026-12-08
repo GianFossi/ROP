@@ -1,4 +1,19 @@
-﻿// ------------------------------------------------------------------------------------------------------ //
+﻿// ****************************************************************************************************** //
+// ****************************************************************************************************** //
+// Author:   G.L. Anfossi (Gian-Luca Anfossi).
+// Date:     02/12/2021
+// Purpose:  Examples of the ways to chain validations in series and in parallel.
+//
+// REVISIONS:
+//
+// 02/12/2021: Project files added to the repository.
+// 15/12/2021: General update.
+// 08/07/2026: Script errors resolved.
+// 08/12/2026: Standard file header and code comments.
+// ****************************************************************************************************** //
+// ****************************************************************************************************** //
+
+// ------------------------------------------------------------------------------------------------------ //
 
 #load "Returns.fs"
 
@@ -19,27 +34,40 @@ type Request = {name:string; email:string}
 // ------------------------------------------------------------------------------------------------------ //
 
 // Testing
+/// <summary>Both fields blank.</summary>
 let input1 = {name=""; email=""} // Failure.
+/// <summary>Blank e-mail.</summary>
 let input2 = {name="Alice"; email=""} // Failure.
+/// <summary>Name too long and blank e-mail.</summary>
 let input3 = {name="Alice Vien Dal Mare"; email=""} // Failure.
+/// <summary>Valid request.</summary>
 let input4 = {name="Alice"; email="good"} // Success.
 
 // ------------------------------------------------------------------------------------------------------ //
 
 // Switch Function: validate "name": Length > 0 (NOT EMPTY!).
 // (Request -> ROP.Returns<Request,string>)
+/// <summary>Rejects a blank name.</summary>
+/// <param name="input">Request.</param>
+/// <returns>Request or Failure.</returns>
 let validate1 input =
    if input.name = "" then Returns.fail "Name must not be blank"
    else Returns.ok input
 
 // Switch Function: validate "name": Length <= 10 chars.
 // (Request -> ROP.Returns<Request,string>)
+/// <summary>Rejects a name longer than 10 characters.</summary>
+/// <param name="input">Request.</param>
+/// <returns>Request or Failure.</returns>
 let validate2 input =
    if input.name.Length > 10 then Returns.fail "Name must not be longer than 10 chars"
    else Returns.ok input
 
 // Switch Function: validate "email".
 // (Request -> ROP.Returns<Request,string>)
+/// <summary>Rejects a blank e-mail.</summary>
+/// <param name="input">Request.</param>
+/// <returns>Request or Failure.</returns>
 let validate3 input =
    if input.email = "" then Returns.fail "Email must not be blank"
    else Returns.ok input
@@ -48,6 +76,7 @@ let validate3 input =
 
 // MODE A: glue the three validation functions together - IN SERIE.
 // (Request -> ROP.Returns<Request,string>)
+/// <summary>Serial composition through named two-track functions.</summary>
 let combinedValidationA = 
     // convert the switch functions into a two-track input
     let validate2' = Returns.bind validate2
@@ -79,6 +108,7 @@ combinedValidationA input4
 
 // MODE B: glue the three validation functions together - IN SERIE.
 // (Request -> ROP.Returns<Request,string>)
+/// <summary>Serial composition with inline bind.</summary>
 let combinedValidationB = 
     // connect the two-tracks together, moving the BIND operator.
     validate1 
@@ -107,6 +137,9 @@ combinedValidationB input4
 
 // MODE C: glue the three validation functions together - IN SERIE
 // (Request -> ROP.Returns<Request,string>)
+/// <summary>Serial composition with the &gt;&gt;= operator.</summary>
+/// <param name="x">Request.</param>
+/// <returns>Request or the first error.</returns>
 let combinedValidationC x = 
     
     x // Request
@@ -136,6 +169,7 @@ combinedValidationC input4
 
 // MODE D: glue the three validation functions together - IN SERIE
 // (Request -> ROP.Returns<Request,string>)
+/// <summary>Serial composition with the &gt;=&gt; operator.</summary>
 let combinedValidationD = 
 
     validate1 // Request -> Return<Request,String>
@@ -164,6 +198,7 @@ combinedValidationD input4
 
 // MODE E: glue the three validation functions together - IN PARALLEL
 // (Request -> ROP.Returns<Request,string>)
+/// <summary>Parallel composition with &amp;&amp;&amp;: all errors.</summary>
 let combinedValidationE = 
     validate1
     &&& validate2

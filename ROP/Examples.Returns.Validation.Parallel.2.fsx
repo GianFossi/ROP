@@ -1,4 +1,19 @@
-﻿// ------------------------------------------------------------------------------------------------------ //
+﻿// ****************************************************************************************************** //
+// ****************************************************************************************************** //
+// Author:   G.L. Anfossi (Gian-Luca Anfossi).
+// Date:     02/12/2021
+// Purpose:  Example of validating a domain object by combining reusable string and number checks.
+//
+// REVISIONS:
+//
+// 02/12/2021: Project files added to the repository.
+// 15/12/2021: General update.
+// 08/07/2026: Script errors resolved.
+// 08/12/2026: Standard file header and code comments.
+// ****************************************************************************************************** //
+// ****************************************************************************************************** //
+
+// ------------------------------------------------------------------------------------------------------ //
 
 #load "Returns.fs"
 
@@ -52,6 +67,9 @@ module CheckNumbers =
         then Returns.fail IsNegative
         else Returns.ok x
 
+    /// <summary>Rejects negative numbers, then zero.</summary>
+    /// <param name="x">Number.</param>
+    /// <returns>Value or Failure.</returns>
     let validateIsZeroOrNegative (x:double) = 
         x |> ( validateIsNegative >=> validateIsZero )
 
@@ -78,6 +96,7 @@ module Ingredient =
 
     let validateIngredientName  =
         
+        // Map the generic string messages onto the ingredient domain messages.
         let convert err =  
             match err with
             | CheckStrings.Messages.IsNullOrEmpty -> NameIsNullOrEmpty
@@ -91,6 +110,7 @@ module Ingredient =
     /// Validate Ingredient Parameter: Quantity.
     let validateIngredientQuantity = 
         
+        // Every numeric defect becomes the single quantity message.
         let convert err  =
             match err with 
             | CheckNumbers.Messages.IsZeroOrNegative

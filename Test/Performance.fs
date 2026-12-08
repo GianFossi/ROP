@@ -1,3 +1,17 @@
+// ****************************************************************************************************** //
+// ****************************************************************************************************** //
+// Author:   G.L. Anfossi (Gian-Luca Anfossi).
+// Date:     23/09/2026
+// Purpose:  Load tests with time and memory budgets.
+//
+// REVISIONS:
+//
+// 23/09/2026: Start.
+// 23/09/2026: foldSteps scenarios.
+// 08/12/2026: Standard file header and code comments.
+// ****************************************************************************************************** //
+// ****************************************************************************************************** //
+
 /// Load tests: intensive, realistic ROP usage with measured execution time and memory, checked against budgets.
 ///
 /// Every scenario also asserts its functional result, so a budget can never be met by computing the wrong thing.
@@ -51,6 +65,10 @@ type PerfReport =
     member r.BytesPerItem = float r.BytesAllocated / float r.Items
     member r.NanosecondsPerItem = r.Milliseconds * 1e6 / float r.Items
 
+/// <summary>Reads a number from an environment variable.</summary>
+/// <param name="name">Variable name.</param>
+/// <param name="fallback">Value used when absent or invalid.</param>
+/// <returns>The number.</returns>
 let private envFloat name fallback =
     match Environment.GetEnvironmentVariable name with
     | null | "" -> fallback
@@ -131,6 +149,11 @@ type NodeMsg =
 [<Struct>]
 type NodeInput = { Node: int; Re: float; Pr: float; TBulk: float }
 
+/// <summary>Checks that a node field is strictly positive.</summary>
+/// <param name="field">Field name.</param>
+/// <param name="n">The node.</param>
+/// <param name="v">Field value.</param>
+/// <returns>The node, or a Failure.</returns>
 let private positive field (n: NodeInput) (v: float) : Returns<NodeInput,NodeMsg> =
     if v > 0.0 then Returns.ok n else Returns.fail (NonPositive (field, n.Node))
 
@@ -140,6 +163,9 @@ let private validateNode =
     &&& (fun n -> positive "Pr" n n.Pr)
     &&& (fun n -> positive "TBulk" n n.TBulk)
 
+/// <summary>Validates one node and computes its result.</summary>
+/// <param name="n">Node input.</param>
+/// <returns>The result with warnings, or a Failure.</returns>
 let private solveNode (n: NodeInput) : Returns<float,NodeMsg> =
     validateNode n
     >>= (fun n ->
@@ -150,11 +176,18 @@ let private solveNode (n: NodeInput) : Returns<float,NodeMsg> =
     |> Returns.filterWith (fun tw -> tw < 400.0) (fun tw -> WallTooHot (n.Node, round tw))
     |> Returns.withContextBy (fun node m -> AtNode (node, m)) n.Node   // generic context: an int, no string built
 
+/// <summary>Solves all the nodes of a marching calculation.</summary>
+/// <param name="nodes">Node inputs.</param>
+/// <returns>The combined result.</returns>
 let private solveMarch (nodes: NodeInput array) =
     nodes
     |> Returns.traverseArray solveNode
     |> Returns.summariseWarnings (function Extrapolated (correlation, _) -> correlation | other -> string other)
 
+/// <summary>Builds the node inputs of a scenario.</summary>
+/// <param name="count">Number of nodes.</param>
+/// <param name="defectEvery">Spacing of the invalid nodes.</param>
+/// <returns>The nodes.</returns>
 let private marchNodes count defectEvery =
     Array.init count (fun i ->
         { Node = i
@@ -168,6 +201,7 @@ let private marchNodes count defectEvery =
 
 type Equipment = { Tag: string; DesignPressure: float; DesignTemperature: int; Material: string; Notes: string }
 
+/// <summary>Validator of the equipment records.</summary>
 let private validateEquipment =
     createValidatorFor<Equipment>() {
         validate (fun e -> e.Tag)               [ isNotEmptyOrWhitespace; hasMaxLengthOf 20 ]
@@ -177,6 +211,9 @@ let private validateEquipment =
         validate (fun e -> e.Notes)             [ hasMaxLengthOf 200 ]
     }
 
+/// <summary>Builds the equipment records of a scenario.</summary>
+/// <param name="count">Number of records.</param>
+/// <returns>The records.</returns>
 let private equipment count =
     Array.init count (fun i ->
         { Tag = $"E-{i:D5}"
@@ -189,9 +226,15 @@ let private equipment count =
 // Scenario 3: computation-expression-heavy pipeline
 // ============================================================
 
+/// <summary>Simulates one measurement channel.</summary>
+/// <param name="i">Channel index.</param>
+/// <returns>The reading, or a Failure.</returns>
 let private measureChannel (i: int) : Returns<float,string> =
     if i % 1000 = 999 then Returns.warn "channel near saturation" (float i) else Returns.ok (float i)
 
+/// <summary>Pipeline written with the returns { } builder.</summary>
+/// <param name="i">Run index.</param>
+/// <returns>The result.</returns>
 let private cePipeline (i: int) : Returns<float,string> =
     returns {
         let! a = measureChannel i
@@ -206,6 +249,7 @@ let private cePipeline (i: int) : Returns<float,string> =
 // Tests
 // ============================================================
 
+/// <summary>Load scenarios, run sequentially, with time and memory budgets.</summary>
 let performanceTests =
     testSequenced <| testList "Performance - intensive usage (time and memory budgets)" [
 

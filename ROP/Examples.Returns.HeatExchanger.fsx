@@ -1,3 +1,18 @@
+// ****************************************************************************************************** //
+// ****************************************************************************************************** //
+// Author:   G.L. Anfossi (Gian-Luca Anfossi).
+// Date:     27/05/2026
+// Purpose:  Shell-and-tube heat exchanger example covering the library features.
+//
+// REVISIONS:
+//
+// 27/05/2026: Start.
+// 08/07/2026: Script errors resolved.
+// 08/12/2026: Standard file header and code comments.
+// 08/12/2026: Load Returns.Task.fs, required by Validation.fs.
+// ****************************************************************************************************** //
+// ****************************************************************************************************** //
+
 // ====================================================================================================== //
 // Examples.Returns.HeatExchanger.fsx
 //
@@ -21,6 +36,8 @@
 // ====================================================================================================== //
 
 #load "Returns.fs"
+// Validation.fs uses ReturnsTask, so Returns.Task.fs must be loaded before it.
+#load "Returns.Task.fs"
 #load "Validation.fs"
 
 open System
@@ -71,18 +88,23 @@ type HXMessage =
 
 printfn "\n=== B. Basic constructors ==="
 
+/// <summary>Clean success.</summary>
 let r1 = Returns.ok<double,HXMessage> 0.5
 // Success (0.5, [])
 
+/// <summary>Success with one warning.</summary>
 let r2 = Returns.warn (LowEfficiency 0.42) 0.42
 // Success (0.42, [LowEfficiency 0.42])
 
+/// <summary>Success with two warnings.</summary>
 let r3 = Returns.warnmany [LowEfficiency 0.42; HighPressure 150.0] 0.42
 // Success (0.42, [LowEfficiency 0.42; HighPressure 150.0])
 
+/// <summary>Failure with one error.</summary>
 let r4 = Returns.fail<double,HXMessage> (NegativeValue ("diameter", -0.3))
 // Failure [NegativeValue ("diameter", -0.3)]
 
+/// <summary>Failure with two errors.</summary>
 let r5 = Returns.failmany<double,HXMessage> [NegativeValue ("diameter", -0.3); ZeroValue "length"]
 // Failure [NegativeValue ("diameter", -0.3); ZeroValue "length"]
 
@@ -98,16 +120,24 @@ printfn "failmany : %A" r5
 
 printfn "\n=== C. Sequential pipeline (short-circuits on first error) ==="
 
+/// <summary>Rejects negative and zero values.</summary>
+/// <param name="name">Quantity name.</param>
+/// <param name="value">Value.</param>
+/// <returns>Value or Failure.</returns>
 let requirePositive name (value:double) : Returns<double,HXMessage> =
     if value <= 0.0 then Returns.fail (NegativeValue (name, value))
     else Returns.ok value
 
+/// <summary>Checks the allowed shell diameter range.</summary>
+/// <param name="value">Diameter.</param>
+/// <returns>Value or Failure.</returns>
 let requireShellDiameterRange (value:double) : Returns<double,HXMessage> =
     if value < 0.050 then Returns.fail (NegativeValue ("shellID below 50 mm", value))
     elif value > 3.000 then Returns.fail (NegativeValue ("shellID above 3000 mm", value))
     else Returns.ok value
 
 // >=> composes two switch functions: each sees the output of the previous step.
+/// <summary>Positive and in range, in sequence.</summary>
 let validateShellDiameter =
     requirePositive "InnerDiameter"
     >=> requireShellDiameterRange
@@ -117,6 +147,9 @@ validateShellDiameter -0.10 |> printfn "shellDiam -0.100 : %A"  // Failure [Nega
 validateShellDiameter 5.000 |> printfn "shellDiam 5.000  : %A"  // Failure [NegativeValue above 3000 mm]
 
 // Using >>= inline — each step only runs when the previous succeeded.
+/// <summary>Validates the shell dimensions together.</summary>
+/// <param name="shell">Shell.</param>
+/// <returns>Shell or the errors.</returns>
 let validateShellGeometry (shell:Shell) : Returns<Shell,HXMessage> =
     shell
     |> Returns.ok
@@ -141,19 +174,33 @@ validateShellGeometry { InnerDiameter = -0.1; Length = 4.0; Material = "CS" }
 
 printfn "\n=== D. Parallel applicative (accumulates ALL errors) ==="
 
+/// <summary>Rejects a non-positive tube count.</summary>
+/// <param name="count">Number of tubes.</param>
+/// <returns>Count or Failure.</returns>
 let validateTubeCount (count:int) : Returns<int,HXMessage> =
     if count <= 0 then Returns.fail (NonPositiveCount ("TubeCount", count))
     else Returns.ok count
 
+/// <summary>Validates the tube outside diameter.</summary>
+/// <param name="od">Diameter.</param>
+/// <returns>Diameter or Failure.</returns>
 let validateTubeOD (od:double) : Returns<double,HXMessage> =
     if od <= 0.0 then Returns.fail (NegativeValue ("TubeOD", od))
     else Returns.ok od
 
+/// <summary>Validates the tube wall thickness.</summary>
+/// <param name="t">Thickness.</param>
+/// <returns>Thickness or Failure.</returns>
 let validateTubeThickness (t:double) : Returns<double,HXMessage> =
     if t <= 0.0 then Returns.fail (NegativeValue ("TubeThickness", t))
     else Returns.ok t
 
 // Each field is validated independently; <!> lifts the constructor, <*> applies each argument.
+/// <summary>Builds a tube from validated parameters.</summary>
+/// <param name="count">Number of tubes.</param>
+/// <param name="od">Outside diameter.</param>
+/// <param name="thickness">Wall thickness.</param>
+/// <returns>Tube or the errors.</returns>
 let createTube count od thickness : Returns<Tube,HXMessage> =
     fun c o t -> { Count = c; OuterDiameter = o; Thickness = t }
     <!> validateTubeCount     count
@@ -172,27 +219,40 @@ createTube  0 -0.010 -0.001 |> printfn "tube 3 errors   : %A"  // Failure [3 err
 printfn "\n=== E. validateAll (no short-circuit; all validators run) ==="
 
 // Each validator: Operating -> Returns<unit,HXMessage>.
+/// <summary>Detects a temperature crossover.</summary>
+/// <param name="op">Operating data.</param>
+/// <returns>Unit or Failure.</returns>
 let checkTempCrossover (op:Operating) : Returns<unit,HXMessage> =
     if op.ShellInletTemp <= op.ShellOutletTemp
     then Returns.fail TemperatureCrossover
     else Returns.ok ()
 
+/// <summary>Checks the design pressure.</summary>
+/// <param name="op">Operating data.</param>
+/// <returns>Unit or Failure.</returns>
 let checkDesignPressure (op:Operating) : Returns<unit,HXMessage> =
     if op.DesignPressure <= 0.0
     then Returns.fail (NegativeValue ("DesignPressure", op.DesignPressure))
     else Returns.ok ()
 
+/// <summary>Warns on a high design pressure.</summary>
+/// <param name="op">Operating data.</param>
+/// <returns>Unit, possibly warned.</returns>
 let warnHighPressure (op:Operating) : Returns<unit,HXMessage> =
     if op.DesignPressure > 100.0
     then Returns.warn (HighPressure op.DesignPressure) ()
     else Returns.ok ()
 
 // validateAll runs all three validators and merges all messages.
+/// <summary>All operating checks, collecting every message.</summary>
 let validateOperating : Operating -> Returns<Operating,HXMessage> =
     Returns.validateAll [ checkTempCrossover; checkDesignPressure; warnHighPressure ]
 
+/// <summary>Valid operating data.</summary>
 let opValid   = { ShellInletTemp=120.0; ShellOutletTemp=80.0; TubeInletTemp=25.0; TubeOutletTemp=60.0; DesignPressure= 50.0 }
+/// <summary>Invalid operating data.</summary>
 let opBadAll  = { ShellInletTemp= 60.0; ShellOutletTemp=80.0; TubeInletTemp=25.0; TubeOutletTemp=60.0; DesignPressure= -5.0 }
+/// <summary>High-pressure operating data.</summary>
 let opHighP   = { ShellInletTemp=120.0; ShellOutletTemp=80.0; TubeInletTemp=25.0; TubeOutletTemp=60.0; DesignPressure=150.0 }
 
 validateOperating opValid  |> printfn "validateAll ok    : %A"  // Success (opValid, [])
@@ -205,6 +265,11 @@ validateOperating opHighP  |> printfn "validateAll warn  : %A"  // Success (opHi
 
 printfn "\n=== F. CE with let! (sequential, stops on first error) ==="
 
+/// <summary>Builds a shell with the let! sequential syntax.</summary>
+/// <param name="innerDiam">Inside diameter.</param>
+/// <param name="length">Length.</param>
+/// <param name="material">Material.</param>
+/// <returns>Shell or Failure.</returns>
 let buildShell (innerDiam:double) (length:double) (material:string) : Returns<Shell,HXMessage> =
     returns {
         let! id =
@@ -236,6 +301,11 @@ buildShell 0.5  4.0 "  "  |> printfn "buildShell bad mat: %A"  // Failure [ZeroV
 
 printfn "\n=== G. CE with and! (parallel binding, merges errors from both branches) ==="
 
+/// <summary>Builds the exchanger validating the parts in parallel with and!.</summary>
+/// <param name="shell">Shell.</param>
+/// <param name="tube">Tube.</param>
+/// <param name="op">Operating data.</param>
+/// <returns>Exchanger or the errors.</returns>
 let buildHX (shell:Shell) (tube:Tube) (op:Operating) : Returns<HeatExchanger,HXMessage> =
     returns {
         // Shell and tube/op are evaluated INDEPENDENTLY; both failure lists are merged.
@@ -251,7 +321,9 @@ let buildHX (shell:Shell) (tube:Tube) (op:Operating) : Returns<HeatExchanger,HXM
         return { Shell = validShell; Tube = validTube; Operating = validOp }
     }
 
+/// <summary>Valid shell.</summary>
 let goodShell = { InnerDiameter = 0.5; Length = 4.0; Material = "CS" }
+/// <summary>Valid tube.</summary>
 let goodTube  = { Count = 19; OuterDiameter = 0.019; Thickness = 0.002 }
 
 buildHX goodShell goodTube opValid
@@ -282,11 +354,13 @@ calcLMTD opValid
 |> printfn "LMTD normal  : %A"   // Success (lmtd, [])
 
 // Tight temperatures — LMTD < 10, so warning is appended.
+/// <summary>Data with a small temperature difference.</summary>
 let opTightDT = { opValid with ShellOutletTemp = 27.0; TubeOutletTemp = 26.5 }
 calcLMTD opTightDT
 |> printfn "LMTD tight   : %A"   // Success (lmtd, [LowEfficiency 0.0])
 
 // Crossover — outright failure.
+/// <summary>Data with a temperature crossover.</summary>
 let opCross = { opValid with ShellOutletTemp = 20.0 }
 calcLMTD opCross
 |> printfn "LMTD crossov : %A"   // Failure [TemperatureCrossover]
@@ -297,18 +371,26 @@ calcLMTD opCross
 
 printfn "\n=== I. mapWarnings / mapErrors ==="
 
+/// <summary>Normalizes a warning message.</summary>
+/// <param name="msg">Warning.</param>
+/// <returns>The normalized warning.</returns>
 let normaliseWarning msg =
     match msg with
     | LowEfficiency eta -> LowEfficiency (Math.Round(eta, 3))   // normalise precision
     | HighPressure p    -> HighPressure  (Math.Round(p,   1))
     | other             -> other
 
+/// <summary>Normalizes an error message.</summary>
+/// <param name="msg">Error.</param>
+/// <returns>The normalized error.</returns>
 let normaliseError msg =
     match msg with
     | NonPositiveCount (name, v) -> NegativeValue (name, double v)  // unify error types
     | other                      -> other
 
+/// <summary>Sample warned value.</summary>
 let withWarning = Returns.warn (LowEfficiency 0.423456789) 42.0
+/// <summary>Sample failure.</summary>
 let withError   = Returns.fail<int,HXMessage> (NonPositiveCount ("n", -3))
 
 withWarning |> Returns.mapWarnings normaliseWarning |> printfn "mapWarnings      : %A"   // LowEfficiency 0.423
@@ -330,7 +412,9 @@ let validateSingleTubeOD (od:double) : Returns<double,HXMessage> =
     elif od > 0.100 then Returns.fail (NegativeValue ("TubeOD > 100 mm", od))
     else Returns.ok od
 
+/// <summary>Acceptable diameters.</summary>
 let validDiameters = [ 0.019; 0.025; 0.032 ]
+/// <summary>List with two invalid diameters.</summary>
 let badDiameters   = [ 0.019; -0.010; 0.200 ]   // two bad values
 
 Returns.traverseList validateSingleTubeOD validDiameters
@@ -340,6 +424,7 @@ Returns.traverseList validateSingleTubeOD badDiameters
 |> printfn "traverseList 2bad : %A"   // Failure [NegativeValue; NegativeValue] — both errors collected
 
 // sequenceList: when you already have a list of Returns values.
+/// <summary>Successful results to sequence.</summary>
 let preBuilt : Returns<double,HXMessage> list =
     [ Returns.ok 0.019
       Returns.warn (HighPressure 110.0) 0.025
@@ -348,6 +433,7 @@ let preBuilt : Returns<double,HXMessage> list =
 Returns.sequenceList preBuilt
 |> printfn "sequenceList warn : %A"   // Success ([0.019; 0.025; 0.032], [HighPressure 110.0])
 
+/// <summary>Results including a failure.</summary>
 let preBuiltWithError : Returns<double,HXMessage> list =
     [ Returns.ok 0.019
       Returns.fail (NegativeValue ("TubeOD", -0.01))
@@ -362,8 +448,10 @@ Returns.sequenceList preBuiltWithError
 
 printfn "\n=== K. Tee and injectable log ==="
 
+/// <summary>Injected logger.</summary>
 let myLogger = printfn "[LOG] %s"
 
+/// <summary>Pipeline with logging on success.</summary>
 let loggedResult =
     buildShell 0.5 4.0 "CS"
     |> Returns.log myLogger true "after buildShell"
@@ -373,6 +461,7 @@ let loggedResult =
 
 loggedResult |> printfn "final  : %A"
 
+/// <summary>Pipeline with logging on failure.</summary>
 let failedResult =
     buildShell -0.5 4.0 "CS"
     |> Returns.log myLogger true "after bad buildShell"
@@ -400,6 +489,7 @@ let operatingValidator =
             [ isLessThanOrEqualTo 200.0 ]
     }
 
+/// <summary>Data rejected by the DSL validator.</summary>
 let badOp = { opValid with DesignPressure = -5.0; ShellInletTemp = -10.0 }
 
 operatingValidator opValid

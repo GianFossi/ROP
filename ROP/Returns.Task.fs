@@ -1,10 +1,16 @@
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
-// Author: G.L. Anfossi (ALO/UTEC).
+// Author:   G.L. Anfossi (Gian-Luca Anfossi).
+// Date:     08/12/2026
+// Purpose:  Asynchronous support for Returns (ReturnsTask and returnsTask { }): traversals, cancellation, timeout and retry.
 //
-// Task (async) support for Returns: bind/map over Task<Returns<...>>, asynchronous traversals (sequential and
-// bounded-parallel, with cancellation) and the returnsTask { } computation expression.
-// Thread-safe by construction: Returns values are immutable and every mutable is local to a call.
+// REVISIONS:
+//
+// 08/12/2026: Start.
+// 08/12/2026: Cancellable parallel traversals.
+// 08/12/2026: tryCatch and tryCatchWith.
+// 08/12/2026: withTimeout and retry.
+// 08/12/2026: Standard file header and code comments.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -125,6 +131,9 @@ module ReturnsTask =
     // ---------------------------------------------------------------------------------------------------- //
 
     // Task.Delay and CancelAfter accept at most Int32.MaxValue milliseconds.
+    /// <summary>Whether a delay is non-negative and accepted by Task.Delay and CancelAfter.</summary>
+    /// <param name="delay">The delay to check.</param>
+    /// <returns>True when usable.</returns>
     let private isValidDelay (delay: TimeSpan) =
         delay >= TimeSpan.Zero && delay.TotalMilliseconds <= float Int32.MaxValue
 
@@ -159,6 +168,10 @@ module ReturnsTask =
 
     // The pause before attempt `attempt + 1`: BaseDelay * 2^(attempt - 1), capped at MaxDelay. With jitter, a random value
     // between half of it and all of it, so that many callers failing together do not retry together.
+    /// <summary>Computes the pause before the next attempt (exponential, capped, optionally jittered).</summary>
+    /// <param name="policy">The retry policy.</param>
+    /// <param name="attempt">Number of the attempt just failed, from 1.</param>
+    /// <returns>The pause.</returns>
     let private backoff (policy: RetryPolicy) (attempt: int) =
         let full = min policy.MaxDelay.TotalMilliseconds (policy.BaseDelay.TotalMilliseconds * Math.Pow(2.0, float (attempt - 1)))
         let milliseconds = if policy.Jitter then full * (0.5 + Random.Shared.NextDouble() * 0.5) else full
@@ -208,6 +221,11 @@ module ReturnsTask =
     // Traversals
     // ---------------------------------------------------------------------------------------------------- //
 
+    /// <summary>Raises ArgumentNullException when the function or the input collection is null.</summary>
+    /// <param name="name">Parameter name of the function.</param>
+    /// <param name="f">The function, boxed.</param>
+    /// <param name="inputs">The collection, boxed.</param>
+    /// <returns>Unit.</returns>
     let private checkArgs (name: string) (f: obj) (inputs: obj) =
         if isNull f then nullArg name
         if isNull inputs then nullArg "inputs"
@@ -253,10 +271,17 @@ module ReturnsTask =
         }
 
     // Lowers the "stop index" to i (never raises it). Items above it that have not started are skipped.
+    /// <summary>Atomically lowers the stop index (never raises it).</summary>
+    /// <param name="stopAt">One-cell array holding the stop index.</param>
+    /// <param name="i">Candidate index.</param>
+    /// <returns>Unit.</returns>
     let rec private lowerTo (stopAt: int array) (i: int) =
         let current = Volatile.Read(&stopAt.[0])
         if i < current && Interlocked.CompareExchange(&stopAt.[0], i, current) <> current then lowerTo stopAt i
 
+    /// <summary>Reads the current stop index with a volatile read.</summary>
+    /// <param name="stopAt">One-cell array holding the stop index.</param>
+    /// <returns>The stop index.</returns>
     let private readStop (stopAt: int array) = Volatile.Read(&stopAt.[0])
 
     // Bounded-parallel engine. Starts items in index order, at most `maxDegreeOfParallelism` at a time, each on the
@@ -264,6 +289,13 @@ module ReturnsTask =
     // skipped AND the token of every running item above i is cancelled (each item has its own linked token, so the
     // items below i, which still decide the result, are never cancelled); every item below i always runs, so "the
     // first failure by index" is deterministic.
+    /// <summary>Shared engine of the bounded-parallel asynchronous traversals.</summary>
+    /// <param name="failFast">True to stop at the first failure by index.</param>
+    /// <param name="maxDegreeOfParallelism">Items running at once (at least 1).</param>
+    /// <param name="cancellationToken">The caller's token.</param>
+    /// <param name="switchFunction">Operation applied to each item, given its own token.</param>
+    /// <param name="inputs">The items.</param>
+    /// <returns>A task of the combined result, in input order.</returns>
     let private traverseParallelCore (failFast: bool) (maxDegreeOfParallelism: int) (cancellationToken: CancellationToken) (switchFunction: 'TSuccess1 -> CancellationToken -> Task<Returns<'TSuccess2,'TMessage>>) (inputs: 'TSuccess1 array) : Task<Returns<'TSuccess2 array,'TMessage>> =
         checkArgs "switchFunction" (box switchFunction) (box inputs)
         if maxDegreeOfParallelism < 1 then invalidArg (nameof maxDegreeOfParallelism) "must be at least 1"

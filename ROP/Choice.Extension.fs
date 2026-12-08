@@ -1,12 +1,17 @@
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
-// Author: G.L. Anfossi (ALO/UTEC).
+// Author:   G.L. Anfossi (Gian-Luca Anfossi).
+// Date:     18/07/2020
+// Purpose:  Extension functions for the F# Choice type.
 //
-// REVISION HYSTORY:
+// REVISIONS:
 //
 // 18/07/2020: Start.
-// 28/11/2020: General Revision.
-//
+// 28/11/2020: General revision.
+// 02/12/2021: Project files added to the repository.
+// 15/12/2021: General update.
+// 08/07/2026: Overall check, missing features implemented and bugs fixed.
+// 08/12/2026: Standard file header and code comments.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 

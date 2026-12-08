@@ -1,12 +1,22 @@
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
-// Author: G.L. Anfossi (ALO/UTEC).
+// Author:   G.L. Anfossi (Gian-Luca Anfossi).
+// Date:     18/07/2020
+// Purpose:  The Returns type (success with warnings, or failure), its combinators, operators and the returns { } builder.
 //
-// REVISION HYSTORY:
+// REVISIONS:
 //
 // 18/07/2020: Start.
-// 21/11/2021: General Revision.
-//
+// 21/11/2021: General revision.
+// 02/12/2021: Project files added to the repository.
+// 15/12/2021: General update.
+// 27/05/2026: Bug fixes, performance improvements, validation and calculation pipeline helpers.
+// 07/07/2026: NuGet package publishing.
+// 08/07/2026: Overall check, missing features implemented and bugs fixed.
+// 19/09/2026: warnIfLazy and warnIfWith.
+// 23/09/2026: 1.1.0 and 1.2.0: warning aggregation, fail-fast traversals, context, filter, recover, foldSteps, hot-path optimizations.
+// 08/12/2026: Counterparts of the FSharp.Core Result functions (1.3.0).
+// 08/12/2026: Standard file header and code comments.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -1667,6 +1677,10 @@ type ReturnsBuilder() =
     /// <returns>The result of <c>Returns.bind f m</c>.</returns>
     // Inline (with InlineIfLambda) so that the continuation lambda the compiler generates for each `let!` is
     // inlined at the use site instead of being allocated as a closure on every run of the CE.
+    /// <summary>Implements let!: runs the continuation on a Success, short-circuits on a Failure.</summary>
+    /// <param name="m">The bound value.</param>
+    /// <param name="f">The continuation.</param>
+    /// <returns>The bound result.</returns>
     member inline _.Bind(m: Returns<'T,'M>, [<InlineIfLambda>] f: 'T -> Returns<'U,'M>) : Returns<'U,'M> = Returns.bind f m
 
     /// <summary>Implements <c>let! x = m in return f x</c> as a single step (used by the compiler as an optimization of Bind+Return).</summary>

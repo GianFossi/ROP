@@ -1,11 +1,22 @@
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
-// Author: James Randall ( https://github.com/JamesRandall/AccidentalFish.FSharp.Validation ).
+// Author:   G.L. Anfossi (Gian-Luca Anfossi).
+// Based on: work by James Randall ( https://github.com/JamesRandall/AccidentalFish.FSharp.Validation ).
+// Date:     21/11/2021
+// Purpose:  Synchronous and asynchronous DSL for record and property validation.
 //
-// REVISION HYSTORY:
+// REVISIONS:
 //
 // 21/11/2021: Start.
-//
+// 02/12/2021: Project files added to the repository.
+// 15/12/2021: General update.
+// 27/05/2026: Performance improvements on list operations.
+// 08/07/2026: Overall check, missing features implemented and bugs fixed.
+// 23/09/2026: Hot-path optimizations.
+// 08/12/2026: Bridge to Returns and null-record guard.
+// 08/12/2026: Asynchronous DSL, cancellation token, eachItemWithAsync (1.3.0).
+// 08/12/2026: Standard file header and code comments.
+// 08/12/2026: XML documentation warnings (3390) resolved.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -185,6 +196,7 @@ module Validation =
     /// validators should run at all) into the type-erased <c>obj -> bool</c> shape stored in <c>PropertyValidatorConfig</c>.
     /// </summary>
     /// <param name="predicate">The strongly-typed predicate over the whole record.</param>
+    /// <param name="value">The record, boxed.</param>
     let private packagePredicate (predicate:('targetType -> bool)) =
         fun (value:obj) -> predicate (value :?> 'targetType)
 
@@ -486,16 +498,26 @@ module Validation =
     /// <param name="value">The sequence to check.</param>
     // Length/emptiness of a sequence, reading string.Length directly: Seq.length/Seq.isEmpty have fast paths
     // for arrays, lists and ICollection, but walk a string char by char through a heap-allocated enumerator.
+    /// <summary>Counts the items of a sequence using O(1) counts where available.</summary>
+    /// <param name="value">The sequence.</param>
+    /// <returns>The number of items.</returns>
     let private seqLength (value: seq<'item>) =
         match box value with
         | :? string as s -> s.Length
         | _ -> Seq.length value
 
+    /// <summary>Whether a sequence is empty, using O(1) checks where available.</summary>
+    /// <param name="value">The sequence.</param>
+    /// <returns>True when empty.</returns>
     let private seqIsEmpty (value: seq<'item>) =
         match box value with
         | :? string as s -> s.Length = 0
         | _ -> Seq.isEmpty value
 
+    /// <summary>Validates that a sequence or string is neither null nor empty.</summary>
+    /// <param name="propertyName">Property reported in the error.</param>
+    /// <param name="value">The value to check.</param>
+    /// <returns>Ok, or Errors with code isNotEmpty.</returns>
     let isNotEmpty propertyName (value:seq<'item>) = // this also applies to strings
         // Seq.isEmpty short-circuits on the first element instead of fully enumerating (Seq.length),
         // which is both faster for large sequences and correct for infinite/lazy ones.
@@ -728,6 +750,8 @@ module Validation =
 
     /// <summary>Lifts a synchronous property validator (<c>string -&gt; 'a -&gt; ValidationState</c>) to the asynchronous shape, so the two kinds can share one list.</summary>
     /// <param name="validator">A synchronous validator, e.g. <c>isNotEmpty</c>.</param>
+    /// <param name="propertyName">The property reported in the errors.</param>
+    /// <param name="value">The value to validate.</param>
     /// <returns>The same validator returning a completed task.</returns>
     let toAsync (validator: string -> 'propertyType -> ValidationState) : string -> 'propertyType -> Task<ValidationState> =
         fun propertyName value -> Task.FromResult (validator propertyName value)
@@ -739,6 +763,8 @@ module Validation =
     /// <param name="errorCode">The machine-readable code of the failure.</param>
     /// <param name="message">The human-readable message of the failure.</param>
     /// <param name="predicate">The asynchronous check; <c>true</c> means valid.</param>
+    /// <param name="propertyName">The property reported in the errors.</param>
+    /// <param name="value">The value to validate.</param>
     /// <returns>A <c>string -&gt; 'a -&gt; Task&lt;ValidationState&gt;</c> validator (property name, then value).</returns>
     let satisfiesAsync (errorCode: string) (message: string) (predicate: 'propertyType -> Task<bool>) : string -> 'propertyType -> Task<ValidationState> =
         fun propertyName value ->
@@ -761,6 +787,9 @@ module Validation =
     /// <param name="errorCode">The machine-readable code of the failure.</param>
     /// <param name="message">The human-readable message of the failure.</param>
     /// <param name="predicate">The asynchronous check, given the value and the token; <c>true</c> means valid.</param>
+    /// <param name="propertyName">The property reported in the errors.</param>
+    /// <param name="value">The value to validate.</param>
+    /// <param name="token">The cancellation token of the run.</param>
     /// <returns>A <c>string -&gt; 'a -&gt; CancellationToken -&gt; Task&lt;ValidationState&gt;</c> validator.</returns>
     let satisfiesAsyncCt (errorCode: string) (message: string) (predicate: 'propertyType -> CancellationToken -> Task<bool>) : string -> 'propertyType -> CancellationToken -> Task<ValidationState> =
         fun propertyName value token ->
@@ -1181,6 +1210,10 @@ module Validation =
 
 
     // Prefixes every error's property with the parent path; an empty child path (e.g. a null child) means "the child itself".
+    /// <summary>Prefixes the property path of every error with the parent path.</summary>
+    /// <param name="propertyPath">Parent path.</param>
+    /// <param name="state">Child validation outcome.</param>
+    /// <returns>The outcome with prefixed paths.</returns>
     let private prefixErrors (propertyPath: string) (state: ValidationState) =
         match state with
         | Ok -> Ok
@@ -1197,6 +1230,8 @@ module Validation =
     /// <remarks>The nested validator runs with <c>CancellationToken.None</c> (a property check has no token): cancelling the
     /// parent stops it from starting further checks, but a nested validator already running finishes.</remarks>
     /// <param name="validatorFunc">The nested asynchronous validator.</param>
+    /// <param name="propertyPath">Property path of the child, prefixed to its errors.</param>
+    /// <param name="value">The value to validate.</param>
     /// <returns>A <c>string -&gt; 'a -&gt; Task&lt;ValidationState&gt;</c> validator (property path, then value).</returns>
     let withAsyncValidator (validatorFunc: AsyncValidator<'validatorTargetType>) : string -> 'validatorTargetType -> Task<ValidationState> =
         fun propertyPath value ->
@@ -1208,6 +1243,8 @@ module Validation =
     /// <summary>Like <see cref="withAsyncValidator"/>, but the nested validator runs only when <paramref name="predicate"/> holds for the value (otherwise it is a pass and nothing is started).</summary>
     /// <param name="predicate">Condition gating the nested validator.</param>
     /// <param name="validatorFunc">The nested asynchronous validator.</param>
+    /// <param name="propertyPath">Property path of the child, prefixed to its errors.</param>
+    /// <param name="value">The value to validate.</param>
     /// <returns>A <c>string -&gt; 'a -&gt; Task&lt;ValidationState&gt;</c> validator (property path, then value).</returns>
     let withAsyncValidatorWhen (predicate: 'validatorTargetType -> bool) (validatorFunc: AsyncValidator<'validatorTargetType>) : string -> 'validatorTargetType -> Task<ValidationState> =
         fun propertyPath value ->
@@ -1219,6 +1256,9 @@ module Validation =
     /// cancelling the parent also interrupts the nested checks. For use inside <c>validateAsyncCt</c> / <c>validateRequiredAsyncCt</c> ...
     /// </summary>
     /// <param name="validatorFunc">The nested asynchronous validator.</param>
+    /// <param name="propertyPath">Property path of the child, prefixed to its errors.</param>
+    /// <param name="value">The value to validate.</param>
+    /// <param name="token">The cancellation token of the run.</param>
     /// <returns>A token-aware validator (property path, value, token).</returns>
     let withAsyncValidatorCt (validatorFunc: AsyncValidator<'validatorTargetType>) : string -> 'validatorTargetType -> CancellationToken -> Task<ValidationState> =
         fun propertyPath value token ->
@@ -1230,6 +1270,9 @@ module Validation =
     /// <summary>Like <see cref="withAsyncValidatorCt"/>, but the nested validator runs only when <paramref name="predicate"/> holds for the value.</summary>
     /// <param name="predicate">Condition gating the nested validator.</param>
     /// <param name="validatorFunc">The nested asynchronous validator.</param>
+    /// <param name="propertyPath">Property path of the child, prefixed to its errors.</param>
+    /// <param name="value">The value to validate.</param>
+    /// <param name="token">The cancellation token of the run.</param>
     /// <returns>A token-aware validator (property path, value, token).</returns>
     let withAsyncValidatorWhenCt (predicate: 'validatorTargetType -> bool) (validatorFunc: AsyncValidator<'validatorTargetType>) : string -> 'validatorTargetType -> CancellationToken -> Task<ValidationState> =
         fun propertyPath value token ->
