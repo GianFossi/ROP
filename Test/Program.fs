@@ -1511,88 +1511,88 @@ let validationBasicValidatorTests =
 
         test "isEqualTo returns Ok when equal" {
             let v = isEqualTo 5 "prop" 5
-            Expect.equal v Ok "should be Ok"
+            Expect.equal v valid "should be Ok"
         }
 
         test "isEqualTo returns Errors when not equal" {
             let v = isEqualTo 5 "prop" 4
             match v with
-            | Errors es ->
+            | Failure es ->
                 Expect.equal es.Length 1 "one error"
                 Expect.equal es.[0].errorCode "isEqualTo" "correct error code"
-            | Ok -> failtest "Expected Errors"
+            | Success _ -> failtest "Expected Errors"
         }
 
         test "isNotEqualTo returns Ok when not equal" {
             let v = isNotEqualTo 5 "prop" 4
-            Expect.equal v Ok "should be Ok"
+            Expect.equal v valid "should be Ok"
         }
 
         test "isNotEqualTo returns Errors when equal" {
             let v = isNotEqualTo 5 "prop" 5
             match v with
-            | Errors es -> Expect.equal es.[0].errorCode "isNotEqualTo" "correct error code"
-            | Ok -> failtest "Expected Errors"
+            | Failure es -> Expect.equal es.[0].errorCode "isNotEqualTo" "correct error code"
+            | Success _ -> failtest "Expected Errors"
         }
 
         test "isNotNull returns Ok when not null" {
             let v = isNotNull "prop" "hello"
-            Expect.equal v Ok "should be Ok"
+            Expect.equal v valid "should be Ok"
         }
 
         test "isNotNull returns Errors when null" {
             let v = isNotNull "prop" null
             match v with
-            | Errors es -> Expect.equal es.[0].errorCode "isNotNull" "correct error code"
-            | Ok -> failtest "Expected Errors"
+            | Failure es -> Expect.equal es.[0].errorCode "isNotNull" "correct error code"
+            | Success _ -> failtest "Expected Errors"
         }
 
         test "isGreaterThan returns Ok when greater" {
             let v = isGreaterThan 0 "prop" 5
-            Expect.equal v Ok "should be Ok"
+            Expect.equal v valid "should be Ok"
         }
 
         test "isGreaterThan returns Errors when not greater" {
             let v = isGreaterThan 5 "prop" 5
             match v with
-            | Errors es -> Expect.equal es.[0].errorCode "isGreaterThan" "correct error code"
-            | Ok -> failtest "Expected Errors"
+            | Failure es -> Expect.equal es.[0].errorCode "isGreaterThan" "correct error code"
+            | Success _ -> failtest "Expected Errors"
         }
 
         test "isGreaterThanOrEqualTo returns Ok when equal" {
             let v = isGreaterThanOrEqualTo 5 "prop" 5
-            Expect.equal v Ok "should be Ok"
+            Expect.equal v valid "should be Ok"
         }
 
         test "isGreaterThanOrEqualTo returns Errors when less" {
             let v = isGreaterThanOrEqualTo 5 "prop" 4
             match v with
-            | Errors es -> Expect.equal es.[0].errorCode "isGreaterThanOrEqualTo" "correct error code"
-            | Ok -> failtest "Expected Errors"
+            | Failure es -> Expect.equal es.[0].errorCode "isGreaterThanOrEqualTo" "correct error code"
+            | Success _ -> failtest "Expected Errors"
         }
 
         test "isLessThan returns Ok when less" {
             let v = isLessThan 10 "prop" 5
-            Expect.equal v Ok "should be Ok"
+            Expect.equal v valid "should be Ok"
         }
 
         test "isLessThan returns Errors when equal or greater" {
             let v = isLessThan 5 "prop" 5
             match v with
-            | Errors es -> Expect.equal es.[0].errorCode "isLessThan" "correct error code"
-            | Ok -> failtest "Expected Errors"
+            | Failure es -> Expect.equal es.[0].errorCode "isLessThan" "correct error code"
+            | Success _ -> failtest "Expected Errors"
         }
 
         test "isLessThanOrEqualTo returns Ok when equal" {
             let v = isLessThanOrEqualTo 5 "prop" 5
-            Expect.equal v Ok "should be Ok"
+            Expect.equal v valid "should be Ok"
         }
 
         test "isLessThanOrEqualTo returns Errors when greater" {
             let v = isLessThanOrEqualTo 5 "prop" 6
             match v with
-            | Errors es -> Expect.equal es.[0].errorCode "isLessThanOrEqualTo" "correct error code"
-            | Ok -> failtest "Expected Errors"
+            | Failure es -> Expect.equal es.[0].errorCode "isLessThanOrEqualTo" "correct error code"
+            | Success _ -> failtest "Expected Errors"
         }
     ]
 
@@ -1602,91 +1602,91 @@ let validationCollectionValidatorTests =
 
         test "isNotEmpty returns Ok for non-empty sequence" {
             let v = isNotEmpty "prop" [1;2;3]
-            Expect.equal v Ok "should be Ok"
+            Expect.equal v valid "should be Ok"
         }
 
         test "isNotEmpty returns Errors for empty sequence" {
             let v = isNotEmpty "prop" []
             match v with
-            | Errors es -> Expect.equal es.[0].errorCode "isNotEmpty" "correct error code"
-            | Ok -> failtest "Expected Errors"
+            | Failure es -> Expect.equal es.[0].errorCode "isNotEmpty" "correct error code"
+            | Success _ -> failtest "Expected Errors"
         }
 
         test "isNotEmpty returns Errors for null sequence" {
             let v = isNotEmpty "prop" (null : seq<int>)
             match v with
-            | Errors es -> Expect.equal es.[0].errorCode "isNotEmpty" "correct error code"
-            | Ok -> failtest "Expected Errors"
+            | Failure es -> Expect.equal es.[0].errorCode "isNotEmpty" "correct error code"
+            | Success _ -> failtest "Expected Errors"
         }
 
         test "isEmpty returns Ok for empty sequence" {
             let v = isEmpty "prop" []
-            Expect.equal v Ok "should be Ok"
+            Expect.equal v valid "should be Ok"
         }
 
         test "isEmpty returns Ok for null sequence" {
             let v = isEmpty "prop" (null : seq<int>)
-            Expect.equal v Ok "should be Ok for null"
+            Expect.equal v valid "should be Ok for null"
         }
 
         test "isEmpty returns Errors for non-empty sequence" {
             let v = isEmpty "prop" [1]
             match v with
-            | Errors es -> Expect.equal es.[0].errorCode "isEmpty" "correct error code"
-            | Ok -> failtest "Expected Errors"
+            | Failure es -> Expect.equal es.[0].errorCode "isEmpty" "correct error code"
+            | Success _ -> failtest "Expected Errors"
         }
 
         test "hasLengthOf returns Ok for matching length" {
             let v = hasLengthOf 3 "prop" [1;2;3]
-            Expect.equal v Ok "should be Ok"
+            Expect.equal v valid "should be Ok"
         }
 
         test "hasLengthOf returns Errors for wrong length" {
             let v = hasLengthOf 3 "prop" [1;2]
             match v with
-            | Errors es -> Expect.equal es.[0].errorCode "hasLengthOf" "correct error code"
-            | Ok -> failtest "Expected Errors"
+            | Failure es -> Expect.equal es.[0].errorCode "hasLengthOf" "correct error code"
+            | Success _ -> failtest "Expected Errors"
         }
 
         test "hasMinLengthOf returns Ok when length meets minimum" {
             let v = hasMinLengthOf 2 "prop" [1;2;3]
-            Expect.equal v Ok "should be Ok"
+            Expect.equal v valid "should be Ok"
         }
 
         test "hasMinLengthOf returns Errors when too short" {
             let v = hasMinLengthOf 3 "prop" [1;2]
             match v with
-            | Errors es -> Expect.equal es.[0].errorCode "hasMinLengthOf" "correct error code"
-            | Ok -> failtest "Expected Errors"
+            | Failure es -> Expect.equal es.[0].errorCode "hasMinLengthOf" "correct error code"
+            | Success _ -> failtest "Expected Errors"
         }
 
         test "hasMaxLengthOf returns Ok when within limit" {
             let v = hasMaxLengthOf 5 "prop" [1;2;3]
-            Expect.equal v Ok "should be Ok"
+            Expect.equal v valid "should be Ok"
         }
 
         test "hasMaxLengthOf returns Errors when too long" {
             let v = hasMaxLengthOf 2 "prop" [1;2;3]
             match v with
-            | Errors es -> Expect.equal es.[0].errorCode "hasMaxLengthOf" "correct error code"
-            | Ok -> failtest "Expected Errors"
+            | Failure es -> Expect.equal es.[0].errorCode "hasMaxLengthOf" "correct error code"
+            | Success _ -> failtest "Expected Errors"
         }
 
         test "eachItemWith validates all items" {
-            let itemValidator (x:int) = if x > 0 then Ok else Errors [{ errorCode="pos"; message="must be positive"; property="val" }]
+            let itemValidator (x:int) = if x > 0 then valid else Failure [{ errorCode="pos"; message="must be positive"; property="val" }]
             let v = eachItemWith itemValidator "items" [1;2;3]
-            Expect.equal v Ok "all positive should be Ok"
+            Expect.equal v valid "all positive should be Ok"
         }
 
         test "eachItemWith accumulates errors for invalid items" {
-            let itemValidator (x:int) = if x > 0 then Ok else Errors [{ errorCode="pos"; message="must be positive"; property="val" }]
+            let itemValidator (x:int) = if x > 0 then valid else Failure [{ errorCode="pos"; message="must be positive"; property="val" }]
             let v = eachItemWith itemValidator "items" [1;-1;2;-2]
             match v with
-            | Errors es ->
+            | Failure es ->
                 Expect.equal es.Length 2 "two errors"
                 Expect.stringContains es.[0].property "items.[1]" "first error indexed"
                 Expect.stringContains es.[1].property "items.[3]" "second error indexed"
-            | Ok -> failtest "Expected Errors"
+            | Success _ -> failtest "Expected Errors"
         }
     ]
 
@@ -1696,28 +1696,28 @@ let validationStringValidatorTests =
 
         test "isNotEmptyOrWhitespace returns Ok for valid string" {
             let v = isNotEmptyOrWhitespace "prop" "hello"
-            Expect.equal v Ok "should be Ok"
+            Expect.equal v valid "should be Ok"
         }
 
         test "isNotEmptyOrWhitespace returns Errors for null" {
             let v = isNotEmptyOrWhitespace "prop" null
             match v with
-            | Errors es -> Expect.equal es.[0].errorCode "isNotEmptyOrWhitespace" "correct error code"
-            | Ok -> failtest "Expected Errors"
+            | Failure es -> Expect.equal es.[0].errorCode "isNotEmptyOrWhitespace" "correct error code"
+            | Success _ -> failtest "Expected Errors"
         }
 
         test "isNotEmptyOrWhitespace returns Errors for empty string" {
             let v = isNotEmptyOrWhitespace "prop" ""
             match v with
-            | Errors es -> Expect.equal es.[0].errorCode "isNotEmptyOrWhitespace" "correct error code"
-            | Ok -> failtest "Expected Errors"
+            | Failure es -> Expect.equal es.[0].errorCode "isNotEmptyOrWhitespace" "correct error code"
+            | Success _ -> failtest "Expected Errors"
         }
 
         test "isNotEmptyOrWhitespace returns Errors for whitespace" {
             let v = isNotEmptyOrWhitespace "prop" "   "
             match v with
-            | Errors es -> Expect.equal es.[0].errorCode "isNotEmptyOrWhitespace" "correct error code"
-            | Ok -> failtest "Expected Errors"
+            | Failure es -> Expect.equal es.[0].errorCode "isNotEmptyOrWhitespace" "correct error code"
+            | Success _ -> failtest "Expected Errors"
         }
     ]
 
@@ -1732,7 +1732,7 @@ let validationBuilderTests =
             }
             let box = { width = 10.0; height = 5.0; label = "box" }
             let r = validate box
-            Expect.equal r Ok "should be Ok"
+            Expect.equal r valid "should be Ok"
         }
 
         test "validate returns Errors when a validator fails" {
@@ -1742,10 +1742,10 @@ let validationBuilderTests =
             let box = { width = -1.0; height = 5.0; label = "box" }
             let r = validate box
             match r with
-            | Errors es ->
+            | Failure es ->
                 Expect.equal es.Length 1 "one error"
                 Expect.equal es.[0].errorCode "isGreaterThan" "correct error code"
-            | Ok -> failtest "Expected Errors"
+            | Success _ -> failtest "Expected Errors"
         }
 
         test "validate accumulates errors from multiple failing validators" {
@@ -1756,8 +1756,8 @@ let validationBuilderTests =
             let box = { width = -1.0; height = -1.0; label = "box" }
             let r = validate box
             match r with
-            | Errors es -> Expect.equal es.Length 2 "two errors"
-            | Ok -> failtest "Expected Errors"
+            | Failure es -> Expect.equal es.Length 2 "two errors"
+            | Success _ -> failtest "Expected Errors"
         }
 
         test "validate with withFunction works correctly" {
@@ -1765,16 +1765,16 @@ let validationBuilderTests =
                 validate (fun o -> o) [
                     withFunction (fun b ->
                         if b.width > b.height
-                        then Errors [{ errorCode="WidthTooLarge"; message="Width > height"; property="width" }]
-                        else Ok)
+                        then Failure [{ errorCode="WidthTooLarge"; message="Width > height"; property="width" }]
+                        else valid)
                 ]
             }
             let goodBox = { width = 5.0; height = 10.0; label = "" }
             let badBox = { width = 20.0; height = 10.0; label = "" }
-            Expect.equal (validate goodBox) Ok "good box is valid"
+            Expect.equal (validate goodBox) valid "good box is valid"
             match validate badBox with
-            | Errors es -> Expect.equal es.[0].errorCode "WidthTooLarge" "correct error code"
-            | Ok -> failtest "Expected Errors"
+            | Failure es -> Expect.equal es.[0].errorCode "WidthTooLarge" "correct error code"
+            | Success _ -> failtest "Expected Errors"
         }
 
         test "validateRequired returns Ok when option is Some" {
@@ -1782,7 +1782,7 @@ let validationBuilderTests =
                 validateRequired (fun o -> o.email) [ isNotEmptyOrWhitespace ]
             }
             let person = { name = "Alice"; age = 30; email = Some "alice@test.com"; tags = [] }
-            Expect.equal (validate person) Ok "should be Ok"
+            Expect.equal (validate person) valid "should be Ok"
         }
 
         test "validateRequired returns Errors when option is None" {
@@ -1791,10 +1791,10 @@ let validationBuilderTests =
             }
             let person = { name = "Alice"; age = 30; email = None; tags = [] }
             match validate person with
-            | Errors es ->
+            | Failure es ->
                 Expect.equal es.Length 1 "one error"
                 Expect.equal es.[0].errorCode "validatorRequired" "required error code"
-            | Ok -> failtest "Expected Errors"
+            | Success _ -> failtest "Expected Errors"
         }
 
         test "validateUnrequired returns Ok when option is None" {
@@ -1802,7 +1802,7 @@ let validationBuilderTests =
                 validateUnrequired (fun o -> o.email) [ isNotEmptyOrWhitespace ]
             }
             let person = { name = "Alice"; age = 30; email = None; tags = [] }
-            Expect.equal (validate person) Ok "None is allowed"
+            Expect.equal (validate person) valid "None is allowed"
         }
 
         test "validateUnrequired validates when option is Some" {
@@ -1811,8 +1811,8 @@ let validationBuilderTests =
             }
             let person = { name = "Alice"; age = 30; email = Some ""; tags = [] }
             match validate person with
-            | Errors es -> Expect.equal es.Length 1 "one error for invalid Some"
-            | Ok -> failtest "Expected Errors"
+            | Failure es -> Expect.equal es.Length 1 "one error for invalid Some"
+            | Success _ -> failtest "Expected Errors"
         }
 
         test "validateWhen only validates when predicate is true" {
@@ -1821,10 +1821,10 @@ let validationBuilderTests =
             }
             let unlabeledBox = { width = 5.0; height = 5.0; label = "" }
             let labeledBox = { width = 5.0; height = 5.0; label = "hi" }
-            Expect.equal (validate unlabeledBox) Ok "unlabeled: predicate false, skip validation"
+            Expect.equal (validate unlabeledBox) valid "unlabeled: predicate false, skip validation"
             match validate labeledBox with
-            | Errors _ -> ()
-            | Ok -> failtest "labeled: predicate true, should fail"
+            | Failure _ -> ()
+            | Success _ -> failtest "labeled: predicate true, should fail"
         }
 
         test "validateWhen passes when predicate is true and value is valid" {
@@ -1832,7 +1832,7 @@ let validationBuilderTests =
                 validateWhen (fun _ -> true) (fun o -> o.width) [ isGreaterThan 0.0 ]
             }
             let box = { width = 10.0; height = 5.0; label = "" }
-            Expect.equal (validate box) Ok "should be Ok"
+            Expect.equal (validate box) valid "should be Ok"
         }
 
         test "validateRequiredWhen only validates when predicate is true" {
@@ -1841,10 +1841,10 @@ let validationBuilderTests =
             }
             let minor = { name = "Bob"; age = 15; email = None; tags = [] }
             let adult = { name = "Alice"; age = 25; email = None; tags = [] }
-            Expect.equal (validate minor) Ok "minor: predicate false, skip"
+            Expect.equal (validate minor) valid "minor: predicate false, skip"
             match validate adult with
-            | Errors es -> Expect.equal es.[0].errorCode "validatorRequired" "adult: email required"
-            | Ok -> failtest "Expected Errors for adult"
+            | Failure es -> Expect.equal es.[0].errorCode "validatorRequired" "adult: email required"
+            | Success _ -> failtest "Expected Errors for adult"
         }
 
         test "validateUnrequiredWhen only validates when predicate is true" {
@@ -1853,10 +1853,10 @@ let validationBuilderTests =
             }
             let minor = { name = "Bob"; age = 15; email = Some ""; tags = [] }
             let adult = { name = "Alice"; age = 25; email = Some ""; tags = [] }
-            Expect.equal (validate minor) Ok "minor: predicate false, skip"
+            Expect.equal (validate minor) valid "minor: predicate false, skip"
             match validate adult with
-            | Errors _ -> ()
-            | Ok -> failtest "adult: predicate true, should fail"
+            | Failure _ -> ()
+            | Success _ -> failtest "adult: predicate true, should fail"
         }
 
         test "withValidator applies sub-validator and prefixes property path" {
@@ -1870,10 +1870,10 @@ let validationBuilderTests =
             }
             let person = { name = "Alice"; age = 30; email = None; tags = [] }
             match validate person with
-            | Errors es ->
+            | Failure es ->
                 Expect.equal es.Length 1 "one error"
                 Expect.stringContains es.[0].property "width" "property path prefixed"
-            | Ok -> failtest "Expected Errors"
+            | Success _ -> failtest "Expected Errors"
         }
 
         test "withValidatorWhen applies sub-validator only when predicate is true" {
@@ -1888,10 +1888,10 @@ let validationBuilderTests =
             }
             let shortBox = { width = 5.0; height = 5.0; label = "" }
             let tallBox = { width = 5.0; height = 20.0; label = "" }
-            Expect.equal (validate shortBox) Ok "predicate false: skip"
+            Expect.equal (validate shortBox) valid "predicate false: skip"
             match validate tallBox with
-            | Errors _ -> ()
-            | Ok -> failtest "predicate true: should fail"
+            | Failure _ -> ()
+            | Success _ -> failtest "predicate true: should fail"
         }
     ]
 
@@ -1942,12 +1942,12 @@ let integrationTests =
                 validate (fun o -> o) [
                     withFunction (fun o ->
                         if o.od <= o.id
-                        then Errors [{ errorCode="InvalidGeometry"; message="od <= id"; property="od" }]
-                        else Ok)
+                        then Failure [{ errorCode="InvalidGeometry"; message="od <= id"; property="od" }]
+                        else valid)
                 ]
             }
             let result = validateCylinder {| id = 100.0; od = 200.0; l = 1000.0 |}
-            Expect.equal result Ok "should pass for valid cylinder"
+            Expect.equal result valid "should pass for valid cylinder"
         }
 
         test "Cylinder geometry validation fails when od <= id" {
@@ -1958,14 +1958,14 @@ let integrationTests =
                 validate (fun o -> o) [
                     withFunction (fun o ->
                         if o.od <= o.id
-                        then Errors [{ errorCode="InvalidGeometry"; message="od <= id"; property="od" }]
-                        else Ok)
+                        then Failure [{ errorCode="InvalidGeometry"; message="od <= id"; property="od" }]
+                        else valid)
                 ]
             }
             let result = validateCylinder {| id = 200.0; od = 100.0; l = 1000.0 |}
             match result with
-            | Errors es -> Expect.equal es.[0].errorCode "InvalidGeometry" "correct error"
-            | Ok -> failtest "Expected Errors"
+            | Failure es -> Expect.equal es.[0].errorCode "InvalidGeometry" "correct error"
+            | Success _ -> failtest "Expected Errors"
         }
     ]
 
@@ -3168,64 +3168,6 @@ type NestedBox =
         items: TestBox list
     }
 
-/// <summary>Test suite: Validation - bridge to Returns (toReturns / toReturnsWith).</summary>
-let validationReturnsBridgeTests =
-    let validateBox = createValidatorFor<TestBox>() {
-        validate (fun o -> o.width) [ isGreaterThan 0.0 ]
-        validate (fun o -> o.height) [ isGreaterThan 0.0 ]
-    }
-    let good = { width = 1.0; height = 1.0; label = "good" }
-    let bad  = { width = -1.0; height = -2.0; label = "bad" }
-    testList "Validation - bridge to Returns (toReturns / toReturnsWith)" [
-
-        test "Ok becomes a warning-free Success of unit" {
-            Expect.equal (Validation.toReturns Ok) (Success ((), [])) "Ok"
-        }
-
-        test "Errors becomes a Failure with the same items in the same order" {
-            match validateBox bad with
-            | Errors items as state -> Expect.equal (Validation.toReturns state) (Failure items) "same items"
-            | Ok -> failtest "expected Errors"
-        }
-
-        test "a hand-built Errors [] is a Success, never a failure without errors" {
-            Expect.equal (Validation.toReturns (Errors [])) (Success ((), [])) "toReturns"
-            Expect.equal (Validation.toReturnsWith 5 (Errors [])) (Success (5, [])) "toReturnsWith"
-        }
-
-        test "toReturnsWith keeps the validated value on success and fails otherwise" {
-            Expect.equal (good |> validateBox |> Validation.toReturnsWith good) (Success (good, [])) "valid record is returned"
-            match bad |> validateBox |> Validation.toReturnsWith bad with
-            | Failure items -> Expect.equal (items |> List.map (fun i -> i.property)) [ "width"; "height" ] "both failures, in declaration order"
-            | Success _ -> failtest "expected Failure"
-        }
-
-        test "composes with returns { } and bind: stops at the first invalid record" {
-            let v r = r |> validateBox |> Validation.toReturnsWith r
-            let both = returns { let! a = v good in let! b = v bad in return a, b }
-            Expect.isTrue (isFailure both) "second record is invalid"
-            let ok = returns { let! a = v good in return a.label }
-            Expect.equal ok (Success ("good", [])) "valid"
-        }
-
-        test "composes with and!: the errors of both records are accumulated" {
-            let v r = r |> validateBox |> Validation.toReturnsWith r
-            let r =
-                returns {
-                    let! _ = v bad
-                    and! _ = v bad
-                    return ()
-                }
-            Expect.equal (failureMessages r |> List.length) 4 "2 + 2 items"
-        }
-
-        test "composes with traverseList: validates a list and accumulates every failure" {
-            let r = Returns.traverseList (fun b -> b |> validateBox |> Validation.toReturnsWith b) [ good; bad; good; bad ]
-            Expect.equal (failureMessages r |> List.length) 4 "two invalid boxes, two items each"
-            Expect.equal (Returns.traverseList (fun b -> b |> validateBox |> Validation.toReturnsWith b) [ good; good ]) (Success ([ good; good ], [])) "all valid"
-        }
-    ]
-
 /// <summary>Test suite: Validation - null records are reported, not thrown.</summary>
 let validationNullGuardTests =
     let validateBox = createValidatorFor<TestBox>() {
@@ -3236,11 +3178,7 @@ let validationNullGuardTests =
     testList "Validation - null records are reported, not thrown" [
 
         test "a null record gives a single isNotNull error instead of a NullReferenceException" {
-            Expect.equal (validateBox (Unchecked.defaultof<TestBox>)) (Errors [ nullItem ]) "null root"
-        }
-
-        test "a null record through toReturns is a Failure with that error" {
-            Expect.equal (Unchecked.defaultof<TestBox> |> validateBox |> Validation.toReturns) (Failure [ nullItem ]) "failure"
+            Expect.equal (validateBox (Unchecked.defaultof<TestBox>)) (Failure [ nullItem ]) "null root"
         }
 
         test "a null child record is reported under the child's own property path" {
@@ -3248,7 +3186,7 @@ let validationNullGuardTests =
                 validate (fun o -> o.inner) [ withValidator validateBox ]
             }
             let parent = { inner = Unchecked.defaultof<TestBox>; items = [] }
-            Expect.equal (validate parent) (Errors [ { nullItem with property = "inner" } ]) "path is 'inner', not 'inner.'"
+            Expect.equal (validate parent) (Failure [ { nullItem with property = "inner" } ]) "path is 'inner', not 'inner.'"
         }
 
         test "a valid child still gets dotted paths for its own failures" {
@@ -3257,15 +3195,15 @@ let validationNullGuardTests =
             }
             let parent = { inner = { width = -1.0; height = 1.0; label = "x" }; items = [] }
             match validate parent with
-            | Errors [ i ] -> Expect.equal i.property "inner.width" "prefixed as before"
+            | Failure [ i ] -> Expect.equal i.property "inner.width" "prefixed as before"
             | other -> failtestf "unexpected %A" other
         }
 
         test "non-null records are unaffected: same results as before" {
-            Expect.equal (validateBox { width = 1.0; height = 1.0; label = "x" }) Ok "valid"
+            Expect.equal (validateBox { width = 1.0; height = 1.0; label = "x" }) valid "valid"
             match validateBox { width = 0.0; height = 1.0; label = "" } with
-            | Errors items -> Expect.equal (items |> List.map (fun i -> i.errorCode)) [ "isGreaterThan"; "isNotEmpty" ] "both failures"
-            | Ok -> failtest "expected Errors"
+            | Failure items -> Expect.equal (items |> List.map (fun i -> i.errorCode)) [ "isGreaterThan"; "isNotEmpty" ] "both failures"
+            | Success _ -> failtest "expected Errors"
         }
     ]
 
@@ -3384,24 +3322,18 @@ let performanceEquivalenceTests =
                 Expect.equal (run (hasLengthOf 3) s)     (run (hasLengthOf 3) asSeq)     $"hasLengthOf {s.Length}"
                 Expect.equal (run isNotEmpty s)          (run isNotEmpty asSeq)          $"isNotEmpty {s.Length}"
                 Expect.equal (run isEmpty s)             (run isEmpty asSeq)             $"isEmpty {s.Length}"
-            Expect.equal (run isNotEmpty (null: string)) (Errors [ { message = "Must not be null"; property = "p"; errorCode = "isNotEmpty" } ]) "null string"
+            Expect.equal (run isNotEmpty (null: string)) (Failure [ { message = "Must not be null"; property = "p"; errorCode = "isNotEmpty" } ]) "null string"
         }
 
         test "Validation: inline comparison validators behave as before on ints, floats and strings" {
-            Expect.equal ((isGreaterThan 0.0) "h" 1.8) Ok "float >"
-            Expect.equal ((isGreaterThan 0.0) "h" 0.0) (Errors [ { message = "Must be greater than 0"; property = "h"; errorCode = "isGreaterThan" } ]) "float > fails"
-            Expect.equal ((isLessThan 150) "a" 149) Ok "int <"
-            Expect.equal ((isLessThanOrEqualTo 3) "a" 4) (Errors [ { message = "Must have a maximum value of 3"; property = "a"; errorCode = "isLessThanOrEqualTo" } ]) "int <= fails"
-            Expect.equal ((isEqualTo "x") "s" "x") Ok "string ="
-            Expect.equal ((isNotEqualTo "x") "s" "x") (Errors [ { message = "Must not be equal to x"; property = "s"; errorCode = "isNotEqualTo" } ]) "string <> fails"
+            Expect.equal ((isGreaterThan 0.0) "h" 1.8) valid "float >"
+            Expect.equal ((isGreaterThan 0.0) "h" 0.0) (Failure [ { message = "Must be greater than 0"; property = "h"; errorCode = "isGreaterThan" } ]) "float > fails"
+            Expect.equal ((isLessThan 150) "a" 149) valid "int <"
+            Expect.equal ((isLessThanOrEqualTo 3) "a" 4) (Failure [ { message = "Must have a maximum value of 3"; property = "a"; errorCode = "isLessThanOrEqualTo" } ]) "int <= fails"
+            Expect.equal ((isEqualTo "x") "s" "x") valid "string ="
+            Expect.equal ((isNotEqualTo "x") "s" "x") (Failure [ { message = "Must not be equal to x"; property = "s"; errorCode = "isNotEqualTo" } ]) "string <> fails"
         }
 
-        test "Validation: a validator returning Errors [] still counts as valid (unchanged edge case)" {
-            let v = createValidatorFor<int>() {
-                validate (fun x -> x) [ (fun _ _ -> Errors []) ]
-            }
-            Expect.equal (v 1) Ok "empty error list is Ok"
-        }
     ]
 
 // ============================================================
@@ -3451,7 +3383,6 @@ let main argv =
             AutoOpenTests.autoOpenTests
             ExtensionsTests.extensionsTests
             MessagesTests.messagesTests
-            validationReturnsBridgeTests
             validationNullGuardTests
             returnsWarnIfLazyTests
             returnsPlainResultTests

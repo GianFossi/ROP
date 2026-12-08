@@ -18,6 +18,7 @@
 // 08/12/2026: Standard file header and code comments.
 // 08/12/2026: XML documentation warnings (3390) resolved.
 // 08/12/2026: Completed the XML documentation (summary, parameters and return value).
+// 08/12/2026: v3: validators return Returns<unit, ValidationItem>; ValidationState and the toReturns bridges removed.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -66,19 +67,42 @@ module Validation =
             errorCode: string
         }
 
+    /// <returns>A Success without warnings.</returns>
+    /// <summary>The successful validation, shared so that a valid check allocates nothing. Return it from your own validators.</summary>
+    let valid : Returns<unit, ValidationItem> = Returns.ok ()
+
     /// <summary>
-    /// The outcome of running a validator (or a full validation pipeline): either <c>Ok</c> (nothing failed)
-    /// or <c>Errors</c> carrying every <c>ValidationItem</c> that failed.
+    /// Adds the result of one more independent check. A failure keeps only errors; the first failing result is reused
+    /// as is, and further errors are concatenated in constant time.
     /// </summary>
-    type ValidationState =
-        /// <summary>
-        /// One or more validation failures occurred.
-        /// </summary>
-        | Errors of ValidationItem list
-        /// <summary>
-        /// Validation succeeded; there is nothing to report.
-        /// </summary>
-        | Ok
+    /// <param name="total">The result of the previous checks.</param>
+    /// <param name="next">The result of the next check.</param>
+    /// <returns>The combined result, with messages in check order.</returns>
+    let private combine (total: Returns<unit, ValidationItem>) (next: Returns<unit, ValidationItem>) : Returns<unit, ValidationItem> =
+        match total, next with
+        | Succeeded (_, first), Succeeded (_, second) ->
+            if second.IsEmpty then total
+            elif first.IsEmpty then next
+            else Succeeded ((), Messages.append first second)
+        | Succeeded _, Failed _ -> next
+        | Failed _, Succeeded _ -> total
+        | Failed (first, rest), Failed (second, others) ->
+            Failed (first, Messages.append rest (Messages.append (Messages.singleton second) others))
+
+    /// <summary>Renames the property paths of a result; a clean success is returned as is, without allocating.</summary>
+    /// <param name="rename">The change applied to every message.</param>
+    /// <param name="result">The result of a child or item validator.</param>
+    /// <returns>The result with the renamed messages.</returns>
+    let private rename (rename: ValidationItem -> ValidationItem) (result: Returns<unit, ValidationItem>) =
+        match result with
+        | Succeeded (_, warnings) when warnings.IsEmpty -> result
+        | _ -> Returns.mapMessages rename result
+
+    /// <summary>Combines the results of independent checks, in order.</summary>
+    /// <param name="results">The results to combine, read once.</param>
+    /// <returns>Every error of the failing checks; if none fails, every warning.</returns>
+    let private collect (results: seq<Returns<unit, ValidationItem>>) : Returns<unit, ValidationItem> =
+        Seq.fold combine valid results
 
     /// <summary>
     /// Internal, type-erased representation of a single "validate this property" declaration inside a
@@ -93,9 +117,9 @@ module Validation =
             predicate: (obj -> bool)
             /// <summary>
             /// The compiled validator functions to run against the record (each closes over the property getter),
-            /// each producing its own independent <c>ValidationState</c>.
+            /// each producing its own independent <c>Returns&lt;unit, ValidationItem&gt;</c>.
             /// </summary>
-            validators: (obj -> ValidationState) list
+            validators: (obj -> Returns<unit, ValidationItem>) list
         }
 
     /// <summary>
@@ -131,13 +155,13 @@ module Validation =
             objectQualifiedExpression.Substring(indexOfDot+1)
 
     /// <summary>
-    /// Wraps a plain property validator (string -> 'propertyType -> ValidationState) into a type-erased
-    /// <c>obj -> ValidationState</c> function bound to a specific property, ready to be stored in a
+    /// Wraps a plain property validator (string -> 'propertyType -> Returns&lt;unit, ValidationItem&gt;) into a type-erased
+    /// <c>obj -> Returns&lt;unit, ValidationItem&gt;</c> function bound to a specific property, ready to be stored in a
     /// <c>PropertyValidatorConfig</c>.
     /// </summary>
     /// <param name="propertyGetterExpr">The quoted property-getter expression identifying which property to read and name.</param>
     /// <param name="validator">The validator function to invoke with the property name and the property's value.</param>
-    let private packageValidator (propertyGetterExpr:Expression<Func<'targetType, 'propertyType>>) (validator:(string -> 'propertyType -> ValidationState)) =
+    let private packageValidator (propertyGetterExpr:Expression<Func<'targetType, 'propertyType>>) (validator:(string -> 'propertyType -> Returns<unit, ValidationItem>)) =
         // Recover the property's display name from the quoted expression once, at validator-construction time.
         let propertyName = propertyGetterExpr |> getPropertyPath
 
@@ -156,7 +180,7 @@ module Validation =
     /// <param name="validator">The validator function to invoke with the property name and the unwrapped value.</param>
     let private packageValidatorWithSingleCaseUnwrapper (propertyGetterExpr:Expression<Func<'targetType, 'wrappedPropertyType>>)
                                                         (unwrapper:'wrappedPropertyType -> 'propertyType)
-                                                        (validator:(string -> 'propertyType -> ValidationState)) =
+                                                        (validator:(string -> 'propertyType -> Returns<unit, ValidationItem>)) =
         let propertyName = propertyGetterExpr |> getPropertyPath
 
         let propertyGetter = propertyGetterExpr.Compile()
@@ -172,7 +196,7 @@ module Validation =
     /// <param name="validator">The validator function to invoke with the property name and the unwrapped value.</param>
     let private packageValidatorWithUnwrapper (propertyGetterExpr:Expression<Func<'targetType, 'wrappedPropertyType>>)
                                                         (unwrapper:'wrappedPropertyType -> MatchResult<'propertyType>)
-                                                        (validator:(string -> 'propertyType -> ValidationState)) =
+                                                        (validator:(string -> 'propertyType -> Returns<unit, ValidationItem>)) =
         let propertyName = propertyGetterExpr |> getPropertyPath
 
         let propertyGetter = propertyGetterExpr.Compile()
@@ -180,7 +204,7 @@ module Validation =
             // Read the wrapped value and attempt to unwrap it; only run the validator if the case matched.
             match (unwrapper (propertyGetter.Invoke(value :?> 'targetType))) with
             | Unwrapped unwrappedValue -> validator propertyName unwrappedValue
-            | Ignore -> Ok
+            | Ignore -> valid
 
     /// <summary>
     /// Wraps a property validator for a required (<c>option</c>-typed) property: <c>None</c> is itself reported
@@ -188,14 +212,14 @@ module Validation =
     /// </summary>
     /// <param name="propertyGetterExpr">The quoted property-getter expression identifying the optional property.</param>
     /// <param name="validator">The validator function to invoke with the property name and the unwrapped value when present.</param>
-    let private packageValidatorRequired (propertyGetterExpr:Expression<Func<'targetType, 'propertyType option>>) (validator:(string -> 'propertyType -> ValidationState)) =
+    let private packageValidatorRequired (propertyGetterExpr:Expression<Func<'targetType, 'propertyType option>>) (validator:(string -> 'propertyType -> Returns<unit, ValidationItem>)) =
         let propertyName = propertyGetterExpr |> getPropertyPath
 
         let propertyGetter = propertyGetterExpr.Compile()
         fun (value:obj) -> match propertyGetter.Invoke(value :?> 'targetType) with
                            | Some v -> validator propertyName v
                            // Missing (None) is itself the failure for a "required" property - the inner validator never runs.
-                           | None -> Errors([{ errorCode="validatorRequired" ; property=propertyName ; message = "Option type is required" }])
+                           | None -> Returns.fail { errorCode="validatorRequired" ; property=propertyName ; message = "Option type is required" }
 
     /// <summary>
     /// Wraps a property validator for an optional (<c>option</c>-typed) property: <c>None</c> is treated as a
@@ -203,14 +227,14 @@ module Validation =
     /// </summary>
     /// <param name="propertyGetterExpr">The quoted property-getter expression identifying the optional property.</param>
     /// <param name="validator">The validator function to invoke with the property name and the unwrapped value when present.</param>
-    let private packageValidatorUnrequired (propertyGetterExpr:Expression<Func<'targetType, 'propertyType option>>) (validator:(string -> 'propertyType -> ValidationState)) =
+    let private packageValidatorUnrequired (propertyGetterExpr:Expression<Func<'targetType, 'propertyType option>>) (validator:(string -> 'propertyType -> Returns<unit, ValidationItem>)) =
         let propertyName = propertyGetterExpr |> getPropertyPath
 
         let propertyGetter = propertyGetterExpr.Compile()
         fun (value:obj) -> match propertyGetter.Invoke(value :?> 'targetType) with
                            | Some v -> validator propertyName v
                            // Absent (None) is fine for an "unrequired" property - simply skip validation.
-                           | None -> Ok
+                           | None -> valid
 
     /// <summary>
     /// Wraps a strongly-typed record predicate (used by the "...When" operations to decide whether a property's
@@ -224,7 +248,7 @@ module Validation =
     /// <summary>
     /// Computation-expression builder that accumulates per-property validator declarations (via the
     /// <c>validate</c>/<c>validateWhen</c>/... custom operations) and, on <c>Run</c>, produces a single
-    /// <c>'targetType -> ValidationState</c> function that runs every declared validator against a record
+    /// <c>'targetType -> Returns&lt;unit, ValidationItem&gt;</c> function that runs every declared validator against a record
     /// and aggregates ALL resulting failures (it does not short-circuit on the first failing property).
     /// </summary>
     type ValidatorBuilder<'targetType>() =
@@ -240,28 +264,20 @@ module Validation =
         /// <param name="config">The list of property-validator declarations accumulated by the CE.</param>
         /// <returns>A function that validates a <c>'targetType</c> record, aggregating every failure found.</returns>
         member __.Run (config: PropertyValidatorConfig list) =
-            let execValidation (record:'targetType) : ValidationState =
+            let execValidation (record:'targetType) : Returns<unit, ValidationItem> =
                 // Box once (a no-op for reference types) rather than once per predicate and per validator.
                 let boxed = record :> obj
                 // A null record is reported as a validation error instead of letting the property getters throw
                 // NullReferenceException. The path is empty here; a parent validator prefixes it (see runChildValidator).
-                if isNull boxed then Errors [ { message = "Must not be null"; property = ""; errorCode = "isNotNull" } ] else
-                // Single pass without intermediate lists: property blocks whose predicate says they don't apply
-                // (e.g. validateWhen) are skipped; the item lists of failing validators are collected in reverse
-                // and concatenated once at the end, so a valid record allocates nothing here.
-                let mutable failuresRev : ValidationItem list list = []
+                if isNull boxed then Returns.fail { message = "Must not be null"; property = ""; errorCode = "isNotNull" } else
+                // Property blocks whose predicate says they don't apply (e.g. validateWhen) are skipped.
+                // A plain loop, not a sequence: a valid record must allocate nothing here.
+                let mutable total = valid
                 for p in config do
                     if p.predicate boxed then
                         for validator in p.validators do
-                            match validator boxed with
-                            | Errors e -> failuresRev <- e :: failuresRev
-                            | Ok -> ()
-                match failuresRev with
-                | [] -> Ok
-                | _ ->
-                    match List.concat (List.rev failuresRev) with
-                    | []      -> Ok
-                    | results -> Errors results
+                            total <- combine total (validator boxed)
+                total
             execValidation
 
         /// <summary>
@@ -274,7 +290,7 @@ module Validation =
         [<CustomOperation("validate")>]
         member this.validate (config: PropertyValidatorConfig list,
                               propertyGetter:Expression<Func<'targetType,'propertyType>>,
-                              validatorFunctions:(string -> 'propertyType -> ValidationState) list) =
+                              validatorFunctions:(string -> 'propertyType -> Returns<unit, ValidationItem>) list) =
             config @ [
                 {
                     // Always applies - no conditional gating.
@@ -296,7 +312,7 @@ module Validation =
         member this.validateSingleCaseUnion(config: PropertyValidatorConfig list,
                                             propertyGetter:Expression<Func<'targetType,'wrappedPropertyType>>,
                                             (unwrapper:'wrappedPropertyType -> 'propertyType),
-                                            validatorFunctions:(string -> 'propertyType -> ValidationState) list) =
+                                            validatorFunctions:(string -> 'propertyType -> Returns<unit, ValidationItem>) list) =
             config @ [
                 {
                     predicate  = (fun _ -> true) |> packagePredicate
@@ -317,7 +333,7 @@ module Validation =
         member this.validateUnion(config: PropertyValidatorConfig list,
                                   propertyGetter:Expression<Func<'targetType,'wrappedPropertyType>>,
                                   (unwrapper:'wrappedPropertyType -> MatchResult<'propertyType>),
-                                  validatorFunctions:(string -> 'propertyType -> ValidationState) list) =
+                                  validatorFunctions:(string -> 'propertyType -> Returns<unit, ValidationItem>) list) =
             config @ [
                 {
                     predicate  = (fun _ -> true) |> packagePredicate
@@ -336,7 +352,7 @@ module Validation =
         [<CustomOperation("validateRequired")>]
         member this.validateRequired (config: PropertyValidatorConfig list,
                                       propertyGetter:Expression<Func<'targetType,'propertyType option>>,
-                                      validatorFunctions:(string -> 'propertyType -> ValidationState) list) =
+                                      validatorFunctions:(string -> 'propertyType -> Returns<unit, ValidationItem>) list) =
             config @ [
                 {
                     predicate  = (fun _ -> true) |> packagePredicate
@@ -355,7 +371,7 @@ module Validation =
         [<CustomOperation("validateUnrequired")>]
         member this.validateUnrequired (config: PropertyValidatorConfig list,
                                         propertyGetter:Expression<Func<'targetType,'propertyType option>>,
-                                        validatorFunctions:(string -> 'propertyType -> ValidationState) list) =
+                                        validatorFunctions:(string -> 'propertyType -> Returns<unit, ValidationItem>) list) =
             config @ [
                 {
                     predicate  = (fun _ -> true) |> packagePredicate
@@ -375,7 +391,7 @@ module Validation =
         member this.validateWhen (config: PropertyValidatorConfig list,
                                   predicate:('targetType -> bool),
                                   propertyGetter:Expression<Func<'targetType,'propertyType>>,
-                                  validatorFunctions:(string -> 'propertyType -> ValidationState) list) =
+                                  validatorFunctions:(string -> 'propertyType -> Returns<unit, ValidationItem>) list) =
             config @ [
                 {
                     // Only applies when the caller-supplied record-level predicate holds.
@@ -397,7 +413,7 @@ module Validation =
         member this.validateRequiredWhen (config: PropertyValidatorConfig list,
                                           predicate:('targetType -> bool),
                                           propertyGetter:Expression<Func<'targetType,'propertyType option>>,
-                                          validatorFunctions:(string -> 'propertyType -> ValidationState) list) =
+                                          validatorFunctions:(string -> 'propertyType -> Returns<unit, ValidationItem>) list) =
             config @ [
                 {
                     predicate  = predicate |> packagePredicate
@@ -418,7 +434,7 @@ module Validation =
         member this.validateUnrequiredWhen (config: PropertyValidatorConfig list,
                                             predicate:('targetType -> bool),
                                             propertyGetter:Expression<Func<'targetType,'propertyType option>>,
-                                            validatorFunctions:(string -> 'propertyType -> ValidationState) list) =
+                                            validatorFunctions:(string -> 'propertyType -> Returns<unit, ValidationItem>) list) =
             config @ [
                 {
                     predicate  = predicate |> packagePredicate
@@ -437,25 +453,25 @@ module Validation =
     /// Creates a validator that succeeds only if the property value equals <paramref name="comparisonValue"/>.
     /// </summary>
     /// <param name="comparisonValue">The value the property must equal.</param>
-    /// <returns>A <c>string -&gt; 'a -&gt; ValidationState</c> validator function (property name, then value).</returns>
+    /// <returns>A <c>string -&gt; 'a -&gt; Returns&lt;unit, ValidationItem&gt;</c> validator function (property name, then value).</returns>
     let inline isEqualTo comparisonValue =
         let comparator propertyName value =
             // Structural equality check against the closed-over comparison value.
             match value = comparisonValue with
-            | true -> Ok
-            | false -> Errors([{ message = sprintf "Must be equal to %O" comparisonValue; property = propertyName ; errorCode = "isEqualTo" }])
+            | true -> valid
+            | false -> Returns.fail { message = sprintf "Must be equal to %O" comparisonValue; property = propertyName ; errorCode = "isEqualTo" }
         comparator
 
     /// <summary>
     /// Creates a validator that succeeds only if the property value does NOT equal <paramref name="comparisonValue"/>.
     /// </summary>
     /// <param name="comparisonValue">The value the property must not equal.</param>
-    /// <returns>A <c>string -&gt; 'a -&gt; ValidationState</c> validator function (property name, then value).</returns>
+    /// <returns>A <c>string -&gt; 'a -&gt; Returns&lt;unit, ValidationItem&gt;</c> validator function (property name, then value).</returns>
     let inline isNotEqualTo comparisonValue =
         let comparator propertyName value =
             match not (value = comparisonValue) with
-            | true -> Ok
-            | false -> Errors([{ message = sprintf "Must not be equal to %O" comparisonValue; property = propertyName ; errorCode = "isNotEqualTo" }])
+            | true -> valid
+            | false -> Returns.fail { message = sprintf "Must not be equal to %O" comparisonValue; property = propertyName ; errorCode = "isNotEqualTo" }
         comparator
 
     /// <summary>
@@ -463,11 +479,11 @@ module Validation =
     /// </summary>
     /// <param name="propertyName">The name/path of the property being validated (supplied by the CE plumbing).</param>
     /// <param name="value">The property value to check.</param>
-    /// <returns><c>Ok</c> when the rule holds, otherwise <c>Errors</c> with the property name and an error code.</returns>
+    /// <returns>a Success when the rule holds, otherwise a Failure with the property name and an error code.</returns>
     let isNotNull propertyName value =
         match isNull(value) with
-        | true -> Errors([{ message = "Must not be null"; property = propertyName ; errorCode = "isNotNull" }])
-        | false -> Ok
+        | true -> Returns.fail { message = "Must not be null"; property = propertyName ; errorCode = "isNotNull" }
+        | false -> valid
 
     // Numeric validators
 
@@ -475,48 +491,48 @@ module Validation =
     /// Creates a validator that succeeds only if the property value is greater than or equal to <paramref name="minValue"/>.
     /// </summary>
     /// <param name="minValue">The inclusive minimum allowed value.</param>
-    /// <returns>A <c>string -&gt; 'a -&gt; ValidationState</c> validator function (property name, then value).</returns>
+    /// <returns>A <c>string -&gt; 'a -&gt; Returns&lt;unit, ValidationItem&gt;</c> validator function (property name, then value).</returns>
     let inline isGreaterThanOrEqualTo minValue =
         let comparator propertyName value =
             match value >= minValue with
-            | true -> Ok
-            | false -> Errors([{ message = sprintf "Must have a minimum value of %O" minValue; property = propertyName ; errorCode = "isGreaterThanOrEqualTo" }])
+            | true -> valid
+            | false -> Returns.fail { message = sprintf "Must have a minimum value of %O" minValue; property = propertyName ; errorCode = "isGreaterThanOrEqualTo" }
         comparator
 
     /// <summary>
     /// Creates a validator that succeeds only if the property value is strictly greater than <paramref name="minValue"/>.
     /// </summary>
     /// <param name="minValue">The exclusive minimum allowed value.</param>
-    /// <returns>A <c>string -&gt; 'a -&gt; ValidationState</c> validator function (property name, then value).</returns>
+    /// <returns>A <c>string -&gt; 'a -&gt; Returns&lt;unit, ValidationItem&gt;</c> validator function (property name, then value).</returns>
     let inline isGreaterThan minValue =
         let comparator propertyName value =
             match value > minValue with
-            | true -> Ok
-            | false -> Errors([{ message = sprintf "Must be greater than %O" minValue; property = propertyName ; errorCode = "isGreaterThan" }])
+            | true -> valid
+            | false -> Returns.fail { message = sprintf "Must be greater than %O" minValue; property = propertyName ; errorCode = "isGreaterThan" }
         comparator
 
     /// <summary>
     /// Creates a validator that succeeds only if the property value is less than or equal to <paramref name="maxValue"/>.
     /// </summary>
     /// <param name="maxValue">The inclusive maximum allowed value.</param>
-    /// <returns>A <c>string -&gt; 'a -&gt; ValidationState</c> validator function (property name, then value).</returns>
+    /// <returns>A <c>string -&gt; 'a -&gt; Returns&lt;unit, ValidationItem&gt;</c> validator function (property name, then value).</returns>
     let inline isLessThanOrEqualTo maxValue =
         let comparator propertyName value =
             match value <= maxValue with
-            | true -> Ok
-            | false -> Errors([{ message = sprintf "Must have a maximum value of %O" maxValue; property = propertyName ; errorCode = "isLessThanOrEqualTo" }])
+            | true -> valid
+            | false -> Returns.fail { message = sprintf "Must have a maximum value of %O" maxValue; property = propertyName ; errorCode = "isLessThanOrEqualTo" }
         comparator
 
     /// <summary>
     /// Creates a validator that succeeds only if the property value is strictly less than <paramref name="lessThanValue"/>.
     /// </summary>
     /// <param name="lessThanValue">The exclusive maximum allowed value.</param>
-    /// <returns>A <c>string -&gt; 'a -&gt; ValidationState</c> validator function (property name, then value).</returns>
+    /// <returns>A <c>string -&gt; 'a -&gt; Returns&lt;unit, ValidationItem&gt;</c> validator function (property name, then value).</returns>
     let inline isLessThan lessThanValue =
         let comparator propertyName value =
             match value < lessThanValue with
-            | true -> Ok
-            | false -> Errors([{ message = sprintf "Must be less than %O" lessThanValue; property = propertyName ; errorCode = "isLessThan" }])
+            | true -> valid
+            | false -> Returns.fail { message = sprintf "Must be less than %O" lessThanValue; property = propertyName ; errorCode = "isLessThan" }
         comparator
 
     // Collection validators
@@ -552,23 +568,23 @@ module Validation =
         // Seq.isEmpty short-circuits on the first element instead of fully enumerating (Seq.length),
         // which is both faster for large sequences and correct for infinite/lazy ones.
         if isNull(value) then
-            Errors([{ message = "Must not be null"; property = propertyName ; errorCode = "isNotEmpty" }])
+            Returns.fail { message = "Must not be null"; property = propertyName ; errorCode = "isNotEmpty" }
         elif seqIsEmpty value then
-            Errors([{ message = "Must not be empty"; property = propertyName ; errorCode = "isNotEmpty" }])
+            Returns.fail { message = "Must not be empty"; property = propertyName ; errorCode = "isNotEmpty" }
         else
-            Ok
+            valid
 
     /// <summary>
     /// Validator that succeeds only if the sequence (this also applies to strings) is <c>null</c> or empty.
     /// </summary>
     /// <param name="propertyName">The name/path of the property being validated (supplied by the CE plumbing).</param>
     /// <param name="value">The sequence to check.</param>
-    /// <returns><c>Ok</c> when the rule holds, otherwise <c>Errors</c> with the property name and an error code.</returns>
+    /// <returns>a Success when the rule holds, otherwise a Failure with the property name and an error code.</returns>
     let isEmpty propertyName (value:seq<'item>) = // this also applies to strings
         if not ( isNull(value) || seqIsEmpty value) then
-            Errors([{ message = "Must be empty"; property = propertyName ; errorCode = "isEmpty" }])
+            Returns.fail { message = "Must be empty"; property = propertyName ; errorCode = "isEmpty" }
         else
-            Ok
+            valid
 
     /// <summary>
     /// Creates a validator that runs <paramref name="validatorFunc"/> against every element of a sequence
@@ -576,63 +592,55 @@ module Validation =
     /// (e.g. <c>"Items.[2].Sku"</c>).
     /// </summary>
     /// <param name="validatorFunc">The validator to apply to each item in the sequence.</param>
-    /// <returns>A <c>string -&gt; seq&lt;'a&gt; -&gt; ValidationState</c> validator function (property name, then sequence).</returns>
-    let eachItemWith (validatorFunc:('validatorTargetType->ValidationState)) =
+    /// <returns>A <c>string -&gt; seq&lt;'a&gt; -&gt; Returns&lt;unit, ValidationItem&gt;</c> validator function (property name, then sequence).</returns>
+    let eachItemWith (validatorFunc:('validatorTargetType->Returns<unit, ValidationItem>)) =
         // Rewrites a single item-level ValidationItem's property to be prefixed with the root property name
         // and the item's index, e.g. "Sku" at index 2 under "Items" becomes "Items.[2].Sku".
         let buildIndexedPropertyName rootPropertyName index error =
             { error with property = sprintf "%s.[%d].%s" rootPropertyName index error.property }
 
         let comparator propertyName (items:seq<'validatorTargetType>) =
-            // Single pass with a mutable accumulator, instead of building and concatenating a list-of-lists per item.
-            let failures = ResizeArray()
+            // Each item is validated independently; its messages get the item's index in the property path.
             items
-            |> Seq.iteri (fun index item ->
-                // Validate each item independently; on failure, re-index its errors and collect them.
-                match validatorFunc item with
-                | Ok -> ()
-                | Errors errors ->
-                    for error in errors do
-                        failures.Add(buildIndexedPropertyName propertyName index error))
-            if failures.Count = 0 then Ok
-            else Errors(List.ofSeq failures)
+            |> Seq.mapi (fun index item -> validatorFunc item |> rename (buildIndexedPropertyName propertyName index))
+            |> collect
         comparator
 
     /// <summary>
     /// Creates a validator that succeeds only if the sequence has exactly <paramref name="length"/> elements.
     /// </summary>
     /// <param name="length">The required element count.</param>
-    /// <returns>A <c>string -&gt; seq&lt;'a&gt; -&gt; ValidationState</c> validator function (property name, then sequence).</returns>
+    /// <returns>A <c>string -&gt; seq&lt;'a&gt; -&gt; Returns&lt;unit, ValidationItem&gt;</c> validator function (property name, then sequence).</returns>
     let hasLengthOf length =
         let comparator propertyName (value:seq<'item>) =
             // Exact-count checks genuinely need the full length, so the sequence must be fully enumerated here.
             match (seqLength value) = length with
-            | true -> Ok
-            | false -> Errors([{ message = sprintf "Must have a length of %O" length; property = propertyName ; errorCode = "hasLengthOf" }])
+            | true -> valid
+            | false -> Returns.fail { message = sprintf "Must have a length of %O" length; property = propertyName ; errorCode = "hasLengthOf" }
         comparator
 
     /// <summary>
     /// Creates a validator that succeeds only if the sequence has at least <paramref name="length"/> elements.
     /// </summary>
     /// <param name="length">The minimum required element count.</param>
-    /// <returns>A <c>string -&gt; seq&lt;'a&gt; -&gt; ValidationState</c> validator function (property name, then sequence).</returns>
+    /// <returns>A <c>string -&gt; seq&lt;'a&gt; -&gt; Returns&lt;unit, ValidationItem&gt;</c> validator function (property name, then sequence).</returns>
     let hasMinLengthOf length =
         let comparator propertyName (value:seq<'item>) =
             match (seqLength value) >= length with
-            | true -> Ok
-            | false -> Errors([{ message = sprintf "Must have a length no less than %O" length; property = propertyName ; errorCode = "hasMinLengthOf" }])
+            | true -> valid
+            | false -> Returns.fail { message = sprintf "Must have a length no less than %O" length; property = propertyName ; errorCode = "hasMinLengthOf" }
         comparator
 
     /// <summary>
     /// Creates a validator that succeeds only if the sequence has at most <paramref name="length"/> elements.
     /// </summary>
     /// <param name="length">The maximum allowed element count.</param>
-    /// <returns>A <c>string -&gt; seq&lt;'a&gt; -&gt; ValidationState</c> validator function (property name, then sequence).</returns>
+    /// <returns>A <c>string -&gt; seq&lt;'a&gt; -&gt; Returns&lt;unit, ValidationItem&gt;</c> validator function (property name, then sequence).</returns>
     let hasMaxLengthOf length =
         let comparator propertyName (value:seq<'item>) =
             match (seqLength value) <= length with
-            | true -> Ok
-            | false -> Errors([{ message = sprintf "Must have a length no greater than %O" length; property = propertyName ; errorCode = "hasMaxLengthOf" }])
+            | true -> valid
+            | false -> Returns.fail { message = sprintf "Must have a length no greater than %O" length; property = propertyName ; errorCode = "hasMaxLengthOf" }
         comparator
 
     // String validators
@@ -642,27 +650,27 @@ module Validation =
     /// </summary>
     /// <param name="propertyName">The name/path of the property being validated (supplied by the CE plumbing).</param>
     /// <param name="value">The string to check.</param>
-    /// <returns><c>Ok</c> when the rule holds, otherwise <c>Errors</c> with the property name and an error code.</returns>
+    /// <returns>a Success when the rule holds, otherwise a Failure with the property name and an error code.</returns>
     let isNotEmptyOrWhitespace propertyName (value:string) =
         // Checked from most to least specific so the error message pinpoints exactly which condition failed.
         if isNull(value) then
-            Errors([{ message = "Must not be null"; property = propertyName ; errorCode = "isNotEmptyOrWhitespace" }])
+            Returns.fail { message = "Must not be null"; property = propertyName ; errorCode = "isNotEmptyOrWhitespace" }
         elif String.IsNullOrEmpty(value) then
-            Errors([{ message = "Must not be empty"; property = propertyName ; errorCode = "isNotEmptyOrWhitespace" }])
+            Returns.fail { message = "Must not be empty"; property = propertyName ; errorCode = "isNotEmptyOrWhitespace" }
         elif String.IsNullOrWhiteSpace(value) then
-            Errors([{ message = "Must not be whitespace"; property = propertyName ; errorCode = "isNotEmptyOrWhitespace" }])
+            Returns.fail { message = "Must not be whitespace"; property = propertyName ; errorCode = "isNotEmptyOrWhitespace" }
         else
-            Ok
+            valid
 
     // Function
 
     /// <summary>
     /// Adapts an arbitrary custom validator function (that ignores the property name) into the standard
-    /// <c>string -&gt; 'a -&gt; ValidationState</c> validator shape expected by the CE.
+    /// <c>string -&gt; 'a -&gt; Returns&lt;unit, ValidationItem&gt;</c> validator shape expected by the CE.
     /// </summary>
     /// <param name="validatorFunc">The custom validation logic to run against the property's value.</param>
-    /// <returns>A <c>string -&gt; 'a -&gt; ValidationState</c> validator function (property name, then value).</returns>
-    let withFunction (validatorFunc:('validatorTargetType->ValidationState)) =
+    /// <returns>A <c>string -&gt; 'a -&gt; Returns&lt;unit, ValidationItem&gt;</c> validator function (property name, then value).</returns>
+    let withFunction (validatorFunc:('validatorTargetType->Returns<unit, ValidationItem>)) =
         let comparator _ (value:'validatorTargetType) =
             // The property name is intentionally discarded (`_`); this validator only cares about the value.
             validatorFunc value
@@ -679,15 +687,13 @@ module Validation =
     /// <param name="value">The (child) value to validate.</param>
     /// <param name="propertyPath">The property path of the parent property under which the child is nested.</param>
     /// <param name="validatorFunc">The child validator to run.</param>
-    let private runChildValidator value propertyPath (validatorFunc:('validatorTargetType->ValidationState)) =
+    let private runChildValidator value propertyPath (validatorFunc:('validatorTargetType->Returns<unit, ValidationItem>)) =
         // Rewrites a single child-level ValidationItem's property to be prefixed with the parent property path.
         // An empty child path means the error is about the child itself (e.g. a null child record): the path is then just the parent's.
         let buildPrefixedPropertyName error =
             if String.IsNullOrEmpty error.property then { error with property = propertyPath }
             else { error with property = sprintf "%s.%s" propertyPath error.property }
-        match (validatorFunc value) with
-        | Ok -> Ok
-        | Errors e -> Errors(e |> Seq.map buildPrefixedPropertyName |> Seq.toList)
+        validatorFunc value |> rename buildPrefixedPropertyName
 
     /// <summary>
     /// Creates a sub-validator that only runs a nested validator when <paramref name="predicate"/> holds for
@@ -696,12 +702,12 @@ module Validation =
     /// </summary>
     /// <param name="predicate">Condition gating whether the nested validator runs at all.</param>
     /// <param name="validatorFunc">The nested validator to run when the predicate holds.</param>
-    /// <returns>A <c>string -&gt; 'a -&gt; ValidationState</c> validator function (property path, then value).</returns>
-    let withValidatorWhen (predicate:'validatorTargetType->bool) (validatorFunc:('validatorTargetType->ValidationState)) =
+    /// <returns>A <c>string -&gt; 'a -&gt; Returns&lt;unit, ValidationItem&gt;</c> validator function (property path, then value).</returns>
+    let withValidatorWhen (predicate:'validatorTargetType->bool) (validatorFunc:('validatorTargetType->Returns<unit, ValidationItem>)) =
         let comparator propertyPath (value:'validatorTargetType) =
             match predicate(value) with
             | true -> runChildValidator value propertyPath validatorFunc
-            | false -> Ok
+            | false -> valid
         comparator
 
     /// <summary>
@@ -709,8 +715,8 @@ module Validation =
     /// property), prefixing any resulting errors' property paths with the current property path.
     /// </summary>
     /// <param name="validatorFunc">The nested validator to run.</param>
-    /// <returns>A <c>string -&gt; 'a -&gt; ValidationState</c> validator function (property path, then value).</returns>
-    let withValidator (validatorFunc:('validatorTargetType->ValidationState)) =
+    /// <returns>A <c>string -&gt; 'a -&gt; Returns&lt;unit, ValidationItem&gt;</c> validator function (property path, then value).</returns>
+    let withValidator (validatorFunc:('validatorTargetType->Returns<unit, ValidationItem>)) =
         let comparator propertyPath (value:'validatorTargetType) =
             runChildValidator value propertyPath validatorFunc
         comparator
@@ -729,35 +735,6 @@ module Validation =
     // Bridge to Returns
     // ----------------------------------------------------------------------------------------------- //
 
-    /// <summary>
-    /// Converts the outcome of a validator into a <c>Returns</c>, so validation composes with the rest of the library
-    /// (<c>returns { }</c>, <c>&gt;&gt;=</c>, <c>&amp;&amp;&amp;</c>, <c>traverseList</c>, <c>ReturnsTask</c>, ...).
-    /// </summary>
-    /// <remarks>
-    /// <c>Ok</c> becomes a warning-free Success of unit; <c>Errors items</c> becomes a Failure carrying the SAME items in the
-    /// SAME order. A hand-built <c>Errors []</c> is treated as <c>Ok</c> (the builder's own validators never produce it), so the
-    /// result can never be a "failure without errors".
-    /// </remarks>
-    /// <param name="state">The result of running a validator.</param>
-    /// <returns>A Success of unit, or a Failure with every <c>ValidationItem</c>.</returns>
-    let toReturns (state: ValidationState) : Returns<unit, ValidationItem> =
-        match state with
-        | Ok -> Returns.ok ()
-        | Errors [] -> Returns.ok ()
-        | Errors items -> Failure items
-
-    /// <summary>
-    /// Like <see cref="toReturns"/>, but a passing validation yields the given value, which is the usual way to validate a
-    /// record and keep going with it: <c>record |&gt; validator |&gt; Validation.toReturnsWith record</c>.
-    /// </summary>
-    /// <param name="value">The value to return when validation passed (typically the validated record).</param>
-    /// <param name="state">The result of running a validator.</param>
-    /// <returns>A Success of <paramref name="value"/>, or a Failure with every <c>ValidationItem</c>.</returns>
-    let toReturnsWith (value: 'value) (state: ValidationState) : Returns<'value, ValidationItem> =
-        match state with
-        | Errors (_ :: _ as items) -> Failure items
-        | _ -> Returns.ok value
-
     // ----------------------------------------------------------------------------------------------- //
     // Asynchronous validation
     // ----------------------------------------------------------------------------------------------- //
@@ -766,7 +743,7 @@ module Validation =
     /// An asynchronous validator: the record, a cancellation token, and a task of the validation outcome.
     /// Produced by <see cref="createAsyncValidatorFor"/>.
     /// </summary>
-    type AsyncValidator<'targetType> = 'targetType -> CancellationToken -> Task<ValidationState>
+    type AsyncValidator<'targetType> = 'targetType -> CancellationToken -> Task<Returns<unit, ValidationItem>>
 
     /// <summary>
     /// Internal, type-erased representation of one "validate this property" declaration of an
@@ -779,17 +756,17 @@ module Validation =
             /// </summary>
             predicate: (obj -> bool)
             /// <summary>
-            /// The compiled validators, each given the cancellation token and producing its own independent task of a <c>ValidationState</c>.
+            /// The compiled validators, each given the cancellation token and producing its own independent task of a <c>Returns&lt;unit, ValidationItem&gt;</c>.
             /// </summary>
-            validators: (obj -> CancellationToken -> Task<ValidationState>) list
+            validators: (obj -> CancellationToken -> Task<Returns<unit, ValidationItem>>) list
         }
 
-    /// <summary>Lifts a synchronous property validator (<c>string -&gt; 'a -&gt; ValidationState</c>) to the asynchronous shape, so the two kinds can share one list.</summary>
+    /// <summary>Lifts a synchronous property validator (<c>string -&gt; 'a -&gt; Returns&lt;unit, ValidationItem&gt;</c>) to the asynchronous shape, so the two kinds can share one list.</summary>
     /// <param name="validator">A synchronous validator, e.g. <c>isNotEmpty</c>.</param>
     /// <param name="propertyName">The property reported in the errors.</param>
     /// <param name="value">The value to validate.</param>
     /// <returns>The same validator returning a completed task.</returns>
-    let toAsync (validator: string -> 'propertyType -> ValidationState) : string -> 'propertyType -> Task<ValidationState> =
+    let toAsync (validator: string -> 'propertyType -> Returns<unit, ValidationItem>) : string -> 'propertyType -> Task<Returns<unit, ValidationItem>> =
         fun propertyName value -> Task.FromResult (validator propertyName value)
 
     /// <summary>
@@ -801,18 +778,18 @@ module Validation =
     /// <param name="predicate">The asynchronous check; <c>true</c> means valid.</param>
     /// <param name="propertyName">The property reported in the errors.</param>
     /// <param name="value">The value to validate.</param>
-    /// <returns>A <c>string -&gt; 'a -&gt; Task&lt;ValidationState&gt;</c> validator (property name, then value).</returns>
-    let satisfiesAsync (errorCode: string) (message: string) (predicate: 'propertyType -> Task<bool>) : string -> 'propertyType -> Task<ValidationState> =
+    /// <returns>A <c>string -&gt; 'a -&gt; Task&lt;Returns&lt;unit, ValidationItem&gt;&gt;</c> validator (property name, then value).</returns>
+    let satisfiesAsync (errorCode: string) (message: string) (predicate: 'propertyType -> Task<bool>) : string -> 'propertyType -> Task<Returns<unit, ValidationItem>> =
         fun propertyName value ->
             task {
                 let! ok = predicate value
                 return
-                    if ok then Ok
-                    else Errors [ { message = message; property = propertyName; errorCode = errorCode } ]
+                    if ok then valid
+                    else Returns.fail { message = message; property = propertyName; errorCode = errorCode }
             }
 
     /// <summary>Lifts an asynchronous property validator that ignores cancellation to the token-aware shape used internally.</summary>
-    let private lift (validator: string -> 'propertyType -> Task<ValidationState>) : string -> 'propertyType -> CancellationToken -> Task<ValidationState> =
+    let private lift (validator: string -> 'propertyType -> Task<Returns<unit, ValidationItem>>) : string -> 'propertyType -> CancellationToken -> Task<Returns<unit, ValidationItem>> =
         fun propertyName value _ -> validator propertyName value
 
     /// <summary>
@@ -826,47 +803,47 @@ module Validation =
     /// <param name="propertyName">The property reported in the errors.</param>
     /// <param name="value">The value to validate.</param>
     /// <param name="token">The cancellation token of the run.</param>
-    /// <returns>A <c>string -&gt; 'a -&gt; CancellationToken -&gt; Task&lt;ValidationState&gt;</c> validator.</returns>
-    let satisfiesAsyncCt (errorCode: string) (message: string) (predicate: 'propertyType -> CancellationToken -> Task<bool>) : string -> 'propertyType -> CancellationToken -> Task<ValidationState> =
+    /// <returns>A <c>string -&gt; 'a -&gt; CancellationToken -&gt; Task&lt;Returns&lt;unit, ValidationItem&gt;&gt;</c> validator.</returns>
+    let satisfiesAsyncCt (errorCode: string) (message: string) (predicate: 'propertyType -> CancellationToken -> Task<bool>) : string -> 'propertyType -> CancellationToken -> Task<Returns<unit, ValidationItem>> =
         fun propertyName value token ->
             task {
                 let! ok = predicate value token
                 return
-                    if ok then Ok
-                    else Errors [ { message = message; property = propertyName; errorCode = errorCode } ]
+                    if ok then valid
+                    else Returns.fail { message = message; property = propertyName; errorCode = errorCode }
             }
 
     /// <summary>
-    /// Wraps an asynchronous property validator into the type-erased <c>obj -&gt; Task&lt;ValidationState&gt;</c> bound to a
+    /// Wraps an asynchronous property validator into the type-erased <c>obj -&gt; Task&lt;Returns&lt;unit, ValidationItem&gt;&gt;</c> bound to a
     /// specific property (the asynchronous counterpart of the private <c>packageValidator</c>).
     /// </summary>
-    let private packageAsyncValidator (propertyGetterExpr:Expression<Func<'targetType, 'propertyType>>) (validator:(string -> 'propertyType -> CancellationToken -> Task<ValidationState>)) =
+    let private packageAsyncValidator (propertyGetterExpr:Expression<Func<'targetType, 'propertyType>>) (validator:(string -> 'propertyType -> CancellationToken -> Task<Returns<unit, ValidationItem>>)) =
         let propertyName = propertyGetterExpr |> getPropertyPath
         let propertyGetter = propertyGetterExpr.Compile()
         fun (value:obj) (token: CancellationToken) -> validator propertyName (propertyGetter.Invoke(value :?> 'targetType)) token
 
     /// <summary>Asynchronous counterpart of <c>packageValidatorRequired</c>: <c>None</c> is itself the failure (the validator never runs).</summary>
-    let private packageAsyncValidatorRequired (propertyGetterExpr:Expression<Func<'targetType, 'propertyType option>>) (validator:(string -> 'propertyType -> CancellationToken -> Task<ValidationState>)) =
+    let private packageAsyncValidatorRequired (propertyGetterExpr:Expression<Func<'targetType, 'propertyType option>>) (validator:(string -> 'propertyType -> CancellationToken -> Task<Returns<unit, ValidationItem>>)) =
         let propertyName = propertyGetterExpr |> getPropertyPath
         let propertyGetter = propertyGetterExpr.Compile()
         fun (value:obj) (token: CancellationToken) ->
             match propertyGetter.Invoke(value :?> 'targetType) with
             | Some v -> validator propertyName v token
-            | None -> Task.FromResult (Errors([{ errorCode="validatorRequired" ; property=propertyName ; message = "Option type is required" }]))
+            | None -> Task.FromResult (Returns.fail { errorCode="validatorRequired" ; property=propertyName ; message = "Option type is required" })
 
     /// <summary>Asynchronous counterpart of <c>packageValidatorUnrequired</c>: <c>None</c> passes without running the validator.</summary>
-    let private packageAsyncValidatorUnrequired (propertyGetterExpr:Expression<Func<'targetType, 'propertyType option>>) (validator:(string -> 'propertyType -> CancellationToken -> Task<ValidationState>)) =
+    let private packageAsyncValidatorUnrequired (propertyGetterExpr:Expression<Func<'targetType, 'propertyType option>>) (validator:(string -> 'propertyType -> CancellationToken -> Task<Returns<unit, ValidationItem>>)) =
         let propertyName = propertyGetterExpr |> getPropertyPath
         let propertyGetter = propertyGetterExpr.Compile()
         fun (value:obj) (token: CancellationToken) ->
             match propertyGetter.Invoke(value :?> 'targetType) with
             | Some v -> validator propertyName v token
-            | None -> Task.FromResult Ok
+            | None -> Task.FromResult valid
 
     /// <summary>Asynchronous counterpart of <c>packageValidatorWithSingleCaseUnwrapper</c>.</summary>
     let private packageAsyncValidatorWithSingleCaseUnwrapper (propertyGetterExpr:Expression<Func<'targetType, 'wrappedPropertyType>>)
                                                              (unwrapper:'wrappedPropertyType -> 'propertyType)
-                                                             (validator:(string -> 'propertyType -> CancellationToken -> Task<ValidationState>)) =
+                                                             (validator:(string -> 'propertyType -> CancellationToken -> Task<Returns<unit, ValidationItem>>)) =
         let propertyName = propertyGetterExpr |> getPropertyPath
         let propertyGetter = propertyGetterExpr.Compile()
         fun (value:obj) (token: CancellationToken) -> validator propertyName (unwrapper (propertyGetter.Invoke(value :?> 'targetType))) token
@@ -874,13 +851,13 @@ module Validation =
     /// <summary>Asynchronous counterpart of <c>packageValidatorWithUnwrapper</c>: a union case that does not match skips the validator.</summary>
     let private packageAsyncValidatorWithUnwrapper (propertyGetterExpr:Expression<Func<'targetType, 'wrappedPropertyType>>)
                                                    (unwrapper:'wrappedPropertyType -> MatchResult<'propertyType>)
-                                                   (validator:(string -> 'propertyType -> CancellationToken -> Task<ValidationState>)) =
+                                                   (validator:(string -> 'propertyType -> CancellationToken -> Task<Returns<unit, ValidationItem>>)) =
         let propertyName = propertyGetterExpr |> getPropertyPath
         let propertyGetter = propertyGetterExpr.Compile()
         fun (value:obj) (token: CancellationToken) ->
             match unwrapper (propertyGetter.Invoke(value :?> 'targetType)) with
             | Unwrapped unwrappedValue -> validator propertyName unwrappedValue token
-            | Ignore -> Task.FromResult Ok
+            | Ignore -> Task.FromResult valid
 
     /// <summary>
     /// Computation-expression builder for ASYNCHRONOUS validators: the declared checks may be synchronous or return a
@@ -910,7 +887,7 @@ module Validation =
                 task {
                     let boxed = record :> obj
                     if isNull boxed then
-                        return Errors [ { message = "Must not be null"; property = ""; errorCode = "isNotNull" } ]
+                        return Returns.fail { message = "Must not be null"; property = ""; errorCode = "isNotNull" }
                     else
                         // The checks that apply to this record, in declaration order.
                         let checks = [| for p in config do
@@ -920,16 +897,12 @@ module Validation =
                         // index order, lowest-index exception, cancellation. Errors of every failing check are accumulated.
                         let! outcome =
                             ReturnsTask.traverseArrayParallelCancellable maxDegreeOfParallelism cancellationToken
-                                (fun (check: obj -> CancellationToken -> Task<ValidationState>) (token: CancellationToken) ->
+                                (fun (check: obj -> CancellationToken -> Task<Returns<unit, ValidationItem>>) (token: CancellationToken) ->
                                     task {
-                                        let! state = check boxed token
-                                        return toReturns state
+                                        return! check boxed token
                                     })
                                 checks
-                        return
-                            match outcome with
-                            | Success _ -> Ok
-                            | Failure items -> Errors items
+                        return Returns.map ignore outcome
                 }
 
         /// <summary>Declares synchronous validators for a property, always run.</summary>
@@ -940,7 +913,7 @@ module Validation =
         [<CustomOperation("validate")>]
         member this.validate (config: AsyncPropertyValidatorConfig list,
                               propertyGetter:Expression<Func<'targetType,'propertyType>>,
-                              validatorFunctions:(string -> 'propertyType -> ValidationState) list) =
+                              validatorFunctions:(string -> 'propertyType -> Returns<unit, ValidationItem>) list) =
             config @ [
                 {
                     predicate  = (fun _ -> true)
@@ -958,7 +931,7 @@ module Validation =
         member this.validateWhen (config: AsyncPropertyValidatorConfig list,
                                   predicate:('targetType -> bool),
                                   propertyGetter:Expression<Func<'targetType,'propertyType>>,
-                                  validatorFunctions:(string -> 'propertyType -> ValidationState) list) =
+                                  validatorFunctions:(string -> 'propertyType -> Returns<unit, ValidationItem>) list) =
             config @ [
                 {
                     predicate  = packagePredicate predicate
@@ -974,7 +947,7 @@ module Validation =
         [<CustomOperation("validateAsync")>]
         member this.validateAsync (config: AsyncPropertyValidatorConfig list,
                                    propertyGetter:Expression<Func<'targetType,'propertyType>>,
-                                   validatorFunctions:(string -> 'propertyType -> Task<ValidationState>) list) =
+                                   validatorFunctions:(string -> 'propertyType -> Task<Returns<unit, ValidationItem>>) list) =
             config @ [
                 {
                     predicate  = (fun _ -> true)
@@ -992,7 +965,7 @@ module Validation =
         member this.validateAsyncWhen (config: AsyncPropertyValidatorConfig list,
                                        predicate:('targetType -> bool),
                                        propertyGetter:Expression<Func<'targetType,'propertyType>>,
-                                       validatorFunctions:(string -> 'propertyType -> Task<ValidationState>) list) =
+                                       validatorFunctions:(string -> 'propertyType -> Task<Returns<unit, ValidationItem>>) list) =
             config @ [
                 {
                     predicate  = packagePredicate predicate
@@ -1005,7 +978,7 @@ module Validation =
         /// <param name="validator">The record-level check.</param>
         /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateRecord")>]
-        member this.validateRecord (config: AsyncPropertyValidatorConfig list, validator: 'targetType -> ValidationState) =
+        member this.validateRecord (config: AsyncPropertyValidatorConfig list, validator: 'targetType -> Returns<unit, ValidationItem>) =
             config @ [
                 {
                     predicate  = (fun _ -> true)
@@ -1018,7 +991,7 @@ module Validation =
         /// <param name="validator">The asynchronous record-level check.</param>
         /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateRecordAsync")>]
-        member this.validateRecordAsync (config: AsyncPropertyValidatorConfig list, validator: 'targetType -> Task<ValidationState>) =
+        member this.validateRecordAsync (config: AsyncPropertyValidatorConfig list, validator: 'targetType -> Task<Returns<unit, ValidationItem>>) =
             config @ [
                 {
                     predicate  = (fun _ -> true)
@@ -1036,7 +1009,7 @@ module Validation =
         [<CustomOperation("validateRequired")>]
         member this.validateRequired (config: AsyncPropertyValidatorConfig list,
                                       propertyGetter:Expression<Func<'targetType,'propertyType option>>,
-                                      validatorFunctions:(string -> 'propertyType -> ValidationState) list) =
+                                      validatorFunctions:(string -> 'propertyType -> Returns<unit, ValidationItem>) list) =
             config @ [ { predicate = (fun _ -> true)
                          validators = validatorFunctions |> List.map (fun v -> packageAsyncValidatorRequired propertyGetter (lift (toAsync v))) } ]
 
@@ -1048,7 +1021,7 @@ module Validation =
         [<CustomOperation("validateUnrequired")>]
         member this.validateUnrequired (config: AsyncPropertyValidatorConfig list,
                                         propertyGetter:Expression<Func<'targetType,'propertyType option>>,
-                                        validatorFunctions:(string -> 'propertyType -> ValidationState) list) =
+                                        validatorFunctions:(string -> 'propertyType -> Returns<unit, ValidationItem>) list) =
             config @ [ { predicate = (fun _ -> true)
                          validators = validatorFunctions |> List.map (fun v -> packageAsyncValidatorUnrequired propertyGetter (lift (toAsync v))) } ]
 
@@ -1062,7 +1035,7 @@ module Validation =
         member this.validateRequiredWhen (config: AsyncPropertyValidatorConfig list,
                                           predicate:('targetType -> bool),
                                           propertyGetter:Expression<Func<'targetType,'propertyType option>>,
-                                          validatorFunctions:(string -> 'propertyType -> ValidationState) list) =
+                                          validatorFunctions:(string -> 'propertyType -> Returns<unit, ValidationItem>) list) =
             config @ [ { predicate = packagePredicate predicate
                          validators = validatorFunctions |> List.map (fun v -> packageAsyncValidatorRequired propertyGetter (lift (toAsync v))) } ]
 
@@ -1076,7 +1049,7 @@ module Validation =
         member this.validateUnrequiredWhen (config: AsyncPropertyValidatorConfig list,
                                             predicate:('targetType -> bool),
                                             propertyGetter:Expression<Func<'targetType,'propertyType option>>,
-                                            validatorFunctions:(string -> 'propertyType -> ValidationState) list) =
+                                            validatorFunctions:(string -> 'propertyType -> Returns<unit, ValidationItem>) list) =
             config @ [ { predicate = packagePredicate predicate
                          validators = validatorFunctions |> List.map (fun v -> packageAsyncValidatorUnrequired propertyGetter (lift (toAsync v))) } ]
 
@@ -1088,7 +1061,7 @@ module Validation =
         [<CustomOperation("validateRequiredAsync")>]
         member this.validateRequiredAsync (config: AsyncPropertyValidatorConfig list,
                                            propertyGetter:Expression<Func<'targetType,'propertyType option>>,
-                                           validatorFunctions:(string -> 'propertyType -> Task<ValidationState>) list) =
+                                           validatorFunctions:(string -> 'propertyType -> Task<Returns<unit, ValidationItem>>) list) =
             config @ [ { predicate = (fun _ -> true)
                          validators = validatorFunctions |> List.map (fun v -> packageAsyncValidatorRequired propertyGetter (lift v)) } ]
 
@@ -1100,7 +1073,7 @@ module Validation =
         [<CustomOperation("validateUnrequiredAsync")>]
         member this.validateUnrequiredAsync (config: AsyncPropertyValidatorConfig list,
                                              propertyGetter:Expression<Func<'targetType,'propertyType option>>,
-                                             validatorFunctions:(string -> 'propertyType -> Task<ValidationState>) list) =
+                                             validatorFunctions:(string -> 'propertyType -> Task<Returns<unit, ValidationItem>>) list) =
             config @ [ { predicate = (fun _ -> true)
                          validators = validatorFunctions |> List.map (fun v -> packageAsyncValidatorUnrequired propertyGetter (lift v)) } ]
 
@@ -1114,7 +1087,7 @@ module Validation =
         member this.validateRequiredAsyncWhen (config: AsyncPropertyValidatorConfig list,
                                                predicate:('targetType -> bool),
                                                propertyGetter:Expression<Func<'targetType,'propertyType option>>,
-                                               validatorFunctions:(string -> 'propertyType -> Task<ValidationState>) list) =
+                                               validatorFunctions:(string -> 'propertyType -> Task<Returns<unit, ValidationItem>>) list) =
             config @ [ { predicate = packagePredicate predicate
                          validators = validatorFunctions |> List.map (fun v -> packageAsyncValidatorRequired propertyGetter (lift v)) } ]
 
@@ -1128,7 +1101,7 @@ module Validation =
         member this.validateUnrequiredAsyncWhen (config: AsyncPropertyValidatorConfig list,
                                                  predicate:('targetType -> bool),
                                                  propertyGetter:Expression<Func<'targetType,'propertyType option>>,
-                                                 validatorFunctions:(string -> 'propertyType -> Task<ValidationState>) list) =
+                                                 validatorFunctions:(string -> 'propertyType -> Task<Returns<unit, ValidationItem>>) list) =
             config @ [ { predicate = packagePredicate predicate
                          validators = validatorFunctions |> List.map (fun v -> packageAsyncValidatorUnrequired propertyGetter (lift v)) } ]
 
@@ -1144,7 +1117,7 @@ module Validation =
         member this.validateSingleCaseUnion (config: AsyncPropertyValidatorConfig list,
                                              propertyGetter:Expression<Func<'targetType,'wrappedPropertyType>>,
                                              (unwrapper:'wrappedPropertyType -> 'propertyType),
-                                             validatorFunctions:(string -> 'propertyType -> ValidationState) list) =
+                                             validatorFunctions:(string -> 'propertyType -> Returns<unit, ValidationItem>) list) =
             config @ [ { predicate = (fun _ -> true)
                          validators = validatorFunctions |> List.map (fun v -> packageAsyncValidatorWithSingleCaseUnwrapper propertyGetter unwrapper (lift (toAsync v))) } ]
 
@@ -1158,7 +1131,7 @@ module Validation =
         member this.validateUnion (config: AsyncPropertyValidatorConfig list,
                                    propertyGetter:Expression<Func<'targetType,'wrappedPropertyType>>,
                                    (unwrapper:'wrappedPropertyType -> MatchResult<'propertyType>),
-                                   validatorFunctions:(string -> 'propertyType -> ValidationState) list) =
+                                   validatorFunctions:(string -> 'propertyType -> Returns<unit, ValidationItem>) list) =
             config @ [ { predicate = (fun _ -> true)
                          validators = validatorFunctions |> List.map (fun v -> packageAsyncValidatorWithUnwrapper propertyGetter unwrapper (lift (toAsync v))) } ]
 
@@ -1172,7 +1145,7 @@ module Validation =
         member this.validateSingleCaseUnionAsync (config: AsyncPropertyValidatorConfig list,
                                                   propertyGetter:Expression<Func<'targetType,'wrappedPropertyType>>,
                                                   (unwrapper:'wrappedPropertyType -> 'propertyType),
-                                                  validatorFunctions:(string -> 'propertyType -> Task<ValidationState>) list) =
+                                                  validatorFunctions:(string -> 'propertyType -> Task<Returns<unit, ValidationItem>>) list) =
             config @ [ { predicate = (fun _ -> true)
                          validators = validatorFunctions |> List.map (fun v -> packageAsyncValidatorWithSingleCaseUnwrapper propertyGetter unwrapper (lift v)) } ]
 
@@ -1186,7 +1159,7 @@ module Validation =
         member this.validateUnionAsync (config: AsyncPropertyValidatorConfig list,
                                         propertyGetter:Expression<Func<'targetType,'wrappedPropertyType>>,
                                         (unwrapper:'wrappedPropertyType -> MatchResult<'propertyType>),
-                                        validatorFunctions:(string -> 'propertyType -> Task<ValidationState>) list) =
+                                        validatorFunctions:(string -> 'propertyType -> Task<Returns<unit, ValidationItem>>) list) =
             config @ [ { predicate = (fun _ -> true)
                          validators = validatorFunctions |> List.map (fun v -> packageAsyncValidatorWithUnwrapper propertyGetter unwrapper (lift v)) } ]
 
@@ -1204,7 +1177,7 @@ module Validation =
         [<CustomOperation("validateAsyncCt")>]
         member this.validateAsyncCt (config: AsyncPropertyValidatorConfig list,
                                      propertyGetter:Expression<Func<'targetType,'propertyType>>,
-                                     validatorFunctions:(string -> 'propertyType -> CancellationToken -> Task<ValidationState>) list) =
+                                     validatorFunctions:(string -> 'propertyType -> CancellationToken -> Task<Returns<unit, ValidationItem>>) list) =
             config @ [
                 {
                     predicate  = (fun _ -> true)
@@ -1222,7 +1195,7 @@ module Validation =
         member this.validateAsyncWhenCt (config: AsyncPropertyValidatorConfig list,
                                          predicate:('targetType -> bool),
                                          propertyGetter:Expression<Func<'targetType,'propertyType>>,
-                                         validatorFunctions:(string -> 'propertyType -> CancellationToken -> Task<ValidationState>) list) =
+                                         validatorFunctions:(string -> 'propertyType -> CancellationToken -> Task<Returns<unit, ValidationItem>>) list) =
             config @ [
                 {
                     predicate  = packagePredicate predicate
@@ -1238,7 +1211,7 @@ module Validation =
         [<CustomOperation("validateRequiredAsyncCt")>]
         member this.validateRequiredAsyncCt (config: AsyncPropertyValidatorConfig list,
                                              propertyGetter:Expression<Func<'targetType,'propertyType option>>,
-                                             validatorFunctions:(string -> 'propertyType -> CancellationToken -> Task<ValidationState>) list) =
+                                             validatorFunctions:(string -> 'propertyType -> CancellationToken -> Task<Returns<unit, ValidationItem>>) list) =
             config @ [ { predicate = (fun _ -> true)
                          validators = validatorFunctions |> List.map (packageAsyncValidatorRequired propertyGetter) } ]
 
@@ -1250,7 +1223,7 @@ module Validation =
         [<CustomOperation("validateUnrequiredAsyncCt")>]
         member this.validateUnrequiredAsyncCt (config: AsyncPropertyValidatorConfig list,
                                                propertyGetter:Expression<Func<'targetType,'propertyType option>>,
-                                               validatorFunctions:(string -> 'propertyType -> CancellationToken -> Task<ValidationState>) list) =
+                                               validatorFunctions:(string -> 'propertyType -> CancellationToken -> Task<Returns<unit, ValidationItem>>) list) =
             config @ [ { predicate = (fun _ -> true)
                          validators = validatorFunctions |> List.map (packageAsyncValidatorUnrequired propertyGetter) } ]
 
@@ -1259,7 +1232,7 @@ module Validation =
         /// <param name="validator">The token-aware record-level check.</param>
         /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateRecordAsyncCt")>]
-        member this.validateRecordAsyncCt (config: AsyncPropertyValidatorConfig list, validator: 'targetType -> CancellationToken -> Task<ValidationState>) =
+        member this.validateRecordAsyncCt (config: AsyncPropertyValidatorConfig list, validator: 'targetType -> CancellationToken -> Task<Returns<unit, ValidationItem>>) =
             config @ [
                 {
                     predicate  = (fun _ -> true)
@@ -1273,13 +1246,10 @@ module Validation =
     /// <param name="propertyPath">Parent path.</param>
     /// <param name="state">Child validation outcome.</param>
     /// <returns>The outcome with prefixed paths.</returns>
-    let private prefixErrors (propertyPath: string) (state: ValidationState) =
-        match state with
-        | Ok -> Ok
-        | Errors items ->
-            Errors (items |> List.map (fun item ->
+    let private prefixErrors (propertyPath: string) (state: Returns<unit, ValidationItem>) =
+        state |> Returns.mapMessages (fun item ->
                         if String.IsNullOrEmpty item.property then { item with property = propertyPath }
-                        else { item with property = sprintf "%s.%s" propertyPath item.property }))
+                        else { item with property = sprintf "%s.%s" propertyPath item.property })
 
     /// <summary>
     /// Runs a nested ASYNCHRONOUS validator (built with <see cref="createAsyncValidatorFor"/>) on a child value, prefixing the
@@ -1291,8 +1261,8 @@ module Validation =
     /// <param name="validatorFunc">The nested asynchronous validator.</param>
     /// <param name="propertyPath">Property path of the child, prefixed to its errors.</param>
     /// <param name="value">The value to validate.</param>
-    /// <returns>A <c>string -&gt; 'a -&gt; Task&lt;ValidationState&gt;</c> validator (property path, then value).</returns>
-    let withAsyncValidator (validatorFunc: AsyncValidator<'validatorTargetType>) : string -> 'validatorTargetType -> Task<ValidationState> =
+    /// <returns>A <c>string -&gt; 'a -&gt; Task&lt;Returns&lt;unit, ValidationItem&gt;&gt;</c> validator (property path, then value).</returns>
+    let withAsyncValidator (validatorFunc: AsyncValidator<'validatorTargetType>) : string -> 'validatorTargetType -> Task<Returns<unit, ValidationItem>> =
         fun propertyPath value ->
             task {
                 let! state = validatorFunc value CancellationToken.None
@@ -1304,11 +1274,11 @@ module Validation =
     /// <param name="validatorFunc">The nested asynchronous validator.</param>
     /// <param name="propertyPath">Property path of the child, prefixed to its errors.</param>
     /// <param name="value">The value to validate.</param>
-    /// <returns>A <c>string -&gt; 'a -&gt; Task&lt;ValidationState&gt;</c> validator (property path, then value).</returns>
-    let withAsyncValidatorWhen (predicate: 'validatorTargetType -> bool) (validatorFunc: AsyncValidator<'validatorTargetType>) : string -> 'validatorTargetType -> Task<ValidationState> =
+    /// <returns>A <c>string -&gt; 'a -&gt; Task&lt;Returns&lt;unit, ValidationItem&gt;&gt;</c> validator (property path, then value).</returns>
+    let withAsyncValidatorWhen (predicate: 'validatorTargetType -> bool) (validatorFunc: AsyncValidator<'validatorTargetType>) : string -> 'validatorTargetType -> Task<Returns<unit, ValidationItem>> =
         fun propertyPath value ->
             if predicate value then withAsyncValidator validatorFunc propertyPath value
-            else Task.FromResult Ok
+            else Task.FromResult valid
 
     /// <summary>
     /// Like <see cref="withAsyncValidator"/>, but the nested validator receives the <c>CancellationToken</c> of the run, so
@@ -1319,7 +1289,7 @@ module Validation =
     /// <param name="value">The value to validate.</param>
     /// <param name="token">The cancellation token of the run.</param>
     /// <returns>A token-aware validator (property path, value, token).</returns>
-    let withAsyncValidatorCt (validatorFunc: AsyncValidator<'validatorTargetType>) : string -> 'validatorTargetType -> CancellationToken -> Task<ValidationState> =
+    let withAsyncValidatorCt (validatorFunc: AsyncValidator<'validatorTargetType>) : string -> 'validatorTargetType -> CancellationToken -> Task<Returns<unit, ValidationItem>> =
         fun propertyPath value token ->
             task {
                 let! state = validatorFunc value token
@@ -1333,10 +1303,10 @@ module Validation =
     /// <param name="value">The value to validate.</param>
     /// <param name="token">The cancellation token of the run.</param>
     /// <returns>A token-aware validator (property path, value, token).</returns>
-    let withAsyncValidatorWhenCt (predicate: 'validatorTargetType -> bool) (validatorFunc: AsyncValidator<'validatorTargetType>) : string -> 'validatorTargetType -> CancellationToken -> Task<ValidationState> =
+    let withAsyncValidatorWhenCt (predicate: 'validatorTargetType -> bool) (validatorFunc: AsyncValidator<'validatorTargetType>) : string -> 'validatorTargetType -> CancellationToken -> Task<Returns<unit, ValidationItem>> =
         fun propertyPath value token ->
             if predicate value then withAsyncValidatorCt validatorFunc propertyPath value token
-            else Task.FromResult Ok
+            else Task.FromResult valid
 
     /// <summary>
     /// Asynchronous counterpart of <c>eachItemWith</c>: runs the asynchronous validator <paramref name="validatorFunc"/> on EVERY item of a
@@ -1350,10 +1320,10 @@ module Validation =
     /// <param name="maxDegreeOfParallelism">How many items may be validated at the same time (at least 1).</param>
     /// <param name="validatorFunc">The asynchronous validator of one item (built with <c>createAsyncValidatorFor</c>).</param>
     /// <returns>A token-aware validator (property name, sequence, token).</returns>
-    let eachItemWithAsync (maxDegreeOfParallelism: int) (validatorFunc: AsyncValidator<'validatorTargetType>) : string -> seq<'validatorTargetType> -> CancellationToken -> Task<ValidationState> =
+    let eachItemWithAsync (maxDegreeOfParallelism: int) (validatorFunc: AsyncValidator<'validatorTargetType>) : string -> seq<'validatorTargetType> -> CancellationToken -> Task<Returns<unit, ValidationItem>> =
         if maxDegreeOfParallelism < 1 then invalidArg (nameof maxDegreeOfParallelism) "must be at least 1"
         fun propertyName items token ->
-            if isNull (box items) then Task.FromResult Ok
+            if isNull (box items) then Task.FromResult valid
             else
                 task {
                     let indexed = items |> Seq.mapi (fun index item -> index, item) |> Array.ofSeq
@@ -1363,18 +1333,13 @@ module Validation =
                                 task {
                                     let! state = validatorFunc item itemToken
                                     return
-                                        match state with
-                                        | Ok -> Returns.ok ()
-                                        | Errors errors ->
-                                            Failure (errors |> List.map (fun error ->
-                                                        if String.IsNullOrEmpty error.property then { error with property = sprintf "%s.[%d]" propertyName index }
-                                                        else { error with property = sprintf "%s.[%d].%s" propertyName index error.property }))
+                                        state
+                                        |> Returns.mapMessages (fun error ->
+                                            if String.IsNullOrEmpty error.property then { error with property = sprintf "%s.[%d]" propertyName index }
+                                            else { error with property = sprintf "%s.[%d].%s" propertyName index error.property })
                                 })
                             indexed
-                    return
-                        match outcome with
-                        | Success _ -> Ok
-                        | Failure errors -> Errors errors
+                    return Returns.map ignore outcome
                 }
 
     /// <summary>
@@ -1392,22 +1357,3 @@ module Validation =
     /// <returns>A fresh <c>AsyncValidatorBuilder</c>.</returns>
     let createAsyncValidatorWith<'targetType> (maxDegreeOfParallelism: int) =
         AsyncValidatorBuilder<'targetType>(maxDegreeOfParallelism)
-
-    /// <summary>Asynchronous <see cref="toReturns"/>.</summary>
-    /// <param name="state">The task of a validation outcome.</param>
-    /// <returns>A task of a Success of unit, or of a Failure with every <c>ValidationItem</c>.</returns>
-    let toReturnsAsync (state: Task<ValidationState>) : Task<Returns<unit, ValidationItem>> =
-        task {
-            let! s = state
-            return toReturns s
-        }
-
-    /// <summary>Asynchronous <see cref="toReturnsWith"/>.</summary>
-    /// <param name="value">The value returned when validation passed.</param>
-    /// <param name="state">The task of a validation outcome.</param>
-    /// <returns>A task of a Success of <paramref name="value"/>, or of a Failure with every <c>ValidationItem</c>.</returns>
-    let toReturnsWithAsync (value: 'value) (state: Task<ValidationState>) : Task<Returns<'value, ValidationItem>> =
-        task {
-            let! s = state
-            return toReturnsWith value s
-        }

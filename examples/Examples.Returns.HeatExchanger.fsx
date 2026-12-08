@@ -495,10 +495,10 @@ let operatingValidator =
 let badOp = { opValid with DesignPressure = -5.0; ShellInletTemp = -10.0 }
 
 operatingValidator opValid
-|> printfn "Validation valid  : %A"   // Ok
+|> printfn "Validation valid  : %A"   // Success ((), [])
 
 operatingValidator badOp
-|> printfn "Validation errors : %A"   // Errors [isGreaterThan; isGreaterThan]
+|> printfn "Validation errors : %A"   // Failure [isGreaterThan; isGreaterThan]
 
 // ====================================================================================================== //
 // M. FULL INTEGRATED PIPELINE

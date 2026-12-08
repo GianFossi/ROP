@@ -70,7 +70,7 @@ let private people =
 
 /// Reference: the synchronous validator for the same rules (the email rule is "not the taken address").
 let private notTaken propertyName (v: string) =
-    if v = "taken@x.com" then Errors [ { message = "E-mail already used"; property = propertyName; errorCode = "emailFree" } ] else Ok
+    if v = "taken@x.com" then Failure [ { message = "E-mail already used"; property = propertyName; errorCode = "emailFree" } ] else valid
 
 /// <summary>Synchronous reference validator.</summary>
 let private syncValidator =
@@ -119,14 +119,14 @@ let validationAsyncTests =
                 }
             for _ in 1 .. 5 do
                 match await (slowFirst people.[0] CancellationToken.None) with
-                | Errors items -> Expect.equal (items |> List.map (fun i -> i.errorCode)) [ "slow"; "fast" ] "declaration order"
-                | Ok -> failtest "expected Errors"
+                | Failure items -> Expect.equal (items |> List.map (fun i -> i.errorCode)) [ "slow"; "fast" ] "declaration order"
+                | Success _ -> failtest "expected Errors"
         }
 
         test "property names come from the getter expression, as in the synchronous DSL" {
             match await ((asyncValidator 4) people.[4] CancellationToken.None) with
-            | Errors items -> Expect.contains (items |> List.map (fun i -> i.property)) "email" "email reported"
-            | Ok -> failtest "expected Errors"
+            | Failure items -> Expect.contains (items |> List.map (fun i -> i.property)) "email" "email reported"
+            | Success _ -> failtest "expected Errors"
         }
 
         test "the checks really run concurrently (each waits for the other to start: it would deadlock if run one after the other)" {
@@ -143,7 +143,7 @@ let validationAsyncTests =
                     validateAsync (fun p -> p.name) [ handshake s1 s2 ]
                     validateAsync (fun p -> p.email) [ handshake s2 s1 ]
                 }
-            Expect.equal (await (v people.[0] CancellationToken.None)) Ok "both ran at the same time"
+            Expect.equal (await (v people.[0] CancellationToken.None)) valid "both ran at the same time"
         }
 
         test "dop 1 runs the checks one at a time; dop 4 never exceeds 4" {
@@ -182,10 +182,10 @@ let validationAsyncTests =
                 createAsyncValidatorFor<Person>() {
                     validateAsyncWhen (fun p -> p.age >= 18) (fun p -> p.email) [ counting ]
                 }
-            Expect.equal (await (v { name = "Kid"; age = 10; email = "k@x.com" } CancellationToken.None)) Ok "skipped"
+            Expect.equal (await (v { name = "Kid"; age = 10; email = "k@x.com" } CancellationToken.None)) valid "skipped"
             Expect.equal started.[0] 0 "not started"
             match await (v { name = "Adult"; age = 30; email = "a@x.com" } CancellationToken.None) with
-            | Errors [ i ] -> Expect.equal i.errorCode "c" "ran for an adult"
+            | Failure [ i ] -> Expect.equal i.errorCode "c" "ran for an adult"
             | other -> failtestf "unexpected %A" other
             Expect.equal started.[0] 1 "started once"
         }
@@ -195,9 +195,9 @@ let validationAsyncTests =
                 createAsyncValidatorFor<Person>() {
                     validateWhen (fun p -> p.age >= 18) (fun p -> p.email) [ isNotEmpty ]
                 }
-            Expect.equal (await (v { name = "Kid"; age = 10; email = "" } CancellationToken.None)) Ok "skipped"
+            Expect.equal (await (v { name = "Kid"; age = 10; email = "" } CancellationToken.None)) valid "skipped"
             match await (v { name = "Adult"; age = 30; email = "" } CancellationToken.None) with
-            | Errors [ i ] -> Expect.equal i.errorCode "isNotEmpty" "ran"
+            | Failure [ i ] -> Expect.equal i.errorCode "isNotEmpty" "ran"
             | other -> failtestf "unexpected %A" other
         }
 
@@ -205,21 +205,21 @@ let validationAsyncTests =
             let v =
                 createAsyncValidatorFor<Person>() {
                     validateRecord syncValidator
-                    validateRecordAsync (fun p -> after 2 (fun () -> if p.name = "Zed" then Errors [ { message = "same"; property = "name"; errorCode = "same" } ] else Ok))
+                    validateRecordAsync (fun p -> after 2 (fun () -> if p.name = "Zed" then Failure [ { message = "same"; property = "name"; errorCode = "same" } ] else valid))
                 }
             for p in people do
                 Expect.equal (await (v p CancellationToken.None)) (syncValidator p) $"{p}"
             match await (v { name = "Zed"; age = 1; email = "z@x.com" } CancellationToken.None) with
-            | Errors [ i ] -> Expect.equal i.errorCode "same" "whole-record check"
+            | Failure [ i ] -> Expect.equal i.errorCode "same" "whole-record check"
             | other -> failtestf "unexpected %A" other
         }
 
         test "an exception thrown by a check faults the task with the original exception (the earliest declared check wins)" {
-            let boom (msg: string) (_: string) (_: string) : Task<ValidationState> =
+            let boom (msg: string) (_: string) (_: string) : Task<Returns<unit, ValidationItem>> =
                 task {
                     do! Task.Delay 5
                     failwith msg
-                    return Ok
+                    return valid
                 }
             let v =
                 createAsyncValidatorFor<Person>() {
@@ -239,7 +239,7 @@ let validationAsyncTests =
 
         test "a null record is reported as an isNotNull error" {
             let r = await ((asyncValidator 4) (Unchecked.defaultof<Person>) CancellationToken.None)
-            Expect.equal r (Errors [ { message = "Must not be null"; property = ""; errorCode = "isNotNull" } ]) "null"
+            Expect.equal r (Failure [ { message = "Must not be null"; property = ""; errorCode = "isNotNull" } ]) "null"
         }
 
         test "an invalid degree of parallelism is rejected immediately" {
@@ -248,26 +248,10 @@ let validationAsyncTests =
 
         test "toAsync and satisfiesAsync build asynchronous validators" {
             Expect.equal (await (toAsync isNotEmpty "p" "")) (isNotEmpty "p" "") "toAsync keeps the result"
-            Expect.equal (await (satisfiesAsync "c" "msg" (fun (x: int) -> Task.FromResult (x > 0)) "p" 1)) Ok "passes"
-            Expect.equal (await (satisfiesAsync "c" "msg" (fun (x: int) -> Task.FromResult (x > 0)) "p" 0)) (Errors [ { message = "msg"; property = "p"; errorCode = "c" } ]) "fails"
+            Expect.equal (await (satisfiesAsync "c" "msg" (fun (x: int) -> Task.FromResult (x > 0)) "p" 1)) valid "passes"
+            Expect.equal (await (satisfiesAsync "c" "msg" (fun (x: int) -> Task.FromResult (x > 0)) "p" 0)) (Failure [ { message = "msg"; property = "p"; errorCode = "c" } ]) "fails"
         }
 
-        test "toReturnsAsync / toReturnsWithAsync bridge to Returns, and compose with returnsTask { }" {
-            let v = asyncValidator 4
-            let validated (p: Person) = v p CancellationToken.None |> toReturnsWithAsync p
-            Expect.equal (await (validated people.[0])) (Success (people.[0], [])) "valid"
-            match await (validated people.[3]) with
-            | Failure items -> Expect.equal items (match syncValidator people.[3] with Errors e -> e | Ok -> []) "same items"
-            | Success _ -> failtest "expected Failure"
-            let both =
-                returnsTask {
-                    let! a = validated people.[0]
-                    and! b = validated people.[3]
-                    return a, b
-                } |> await
-            Expect.isTrue (match both with Failure _ -> true | _ -> false) "composes"
-            Expect.equal (await (v people.[0] CancellationToken.None |> toReturnsAsync)) (Success ((), [])) "toReturnsAsync"
-        }
 
         test "stress: 30 runs with random delays always give the synchronous result" {
             let rnd = Random(7)
@@ -279,9 +263,9 @@ let validationAsyncTests =
                 }
             let reference =
                 createValidatorFor<Person>() {
-                    validate (fun p -> p.name) [ (fun n (s: string) -> if String.IsNullOrWhiteSpace s then Errors [ { message = "n"; property = n; errorCode = "n" } ] else Ok) ]
-                    validate (fun p -> p.age) [ (fun n (a: int) -> if a >= 0 && a < 150 then Ok else Errors [ { message = "a"; property = n; errorCode = "a" } ]) ]
-                    validate (fun p -> p.email) [ (fun n (e: string) -> if e <> "" && e <> "taken@x.com" then Ok else Errors [ { message = "e"; property = n; errorCode = "e" } ]) ]
+                    validate (fun p -> p.name) [ (fun n (s: string) -> if String.IsNullOrWhiteSpace s then Failure [ { message = "n"; property = n; errorCode = "n" } ] else valid) ]
+                    validate (fun p -> p.age) [ (fun n (a: int) -> if a >= 0 && a < 150 then valid else Failure [ { message = "a"; property = n; errorCode = "a" } ]) ]
+                    validate (fun p -> p.email) [ (fun n (e: string) -> if e <> "" && e <> "taken@x.com" then valid else Failure [ { message = "e"; property = n; errorCode = "e" } ]) ]
                 }
             for run in 1 .. 30 do
                 for p in people do
@@ -382,7 +366,7 @@ let validationAsyncOperationsTests =
                 fun (_: string) (_: string) ->
                     task {
                         Interlocked.Increment(&started.[0]) |> ignore
-                        return Ok
+                        return valid
                     }
             let v =
                 createAsyncValidatorFor<Profile>() {
@@ -391,7 +375,7 @@ let validationAsyncOperationsTests =
                 }
             let p = { nick = None; bio = None; code = Code "x"; contact = Phone "1"; age = 1 }
             match await (v p CancellationToken.None) with
-            | Errors [ i ] ->
+            | Failure [ i ] ->
                 Expect.equal i.errorCode "validatorRequired" "None is the failure"
                 Expect.equal i.property "nick" "property name"
             | other -> failtestf "unexpected %A" other
@@ -404,7 +388,7 @@ let validationAsyncOperationsTests =
                 fun (_: string) (_: string) ->
                     task {
                         Interlocked.Increment(&started.[0]) |> ignore
-                        return Ok
+                        return valid
                     }
             let v =
                 createAsyncValidatorFor<Profile>() {
@@ -429,8 +413,8 @@ let validationAsyncOperationsTests =
                 let s = { person = p; referrer = None }
                 Expect.equal (await (asyncSignup s CancellationToken.None)) (syncSignup s) $"{p}"
             match await (asyncSignup { person = people.[4]; referrer = None } CancellationToken.None) with
-            | Errors items -> Expect.contains (items |> List.map (fun i -> i.property)) "person.email" "dotted path"
-            | Ok -> failtest "expected Errors"
+            | Failure items -> Expect.contains (items |> List.map (fun i -> i.property)) "person.email" "dotted path"
+            | Success _ -> failtest "expected Errors"
         }
 
         test "a null child is reported under the child's own path ('person', not 'person.')" {
@@ -439,7 +423,7 @@ let validationAsyncOperationsTests =
                     validateAsync (fun s -> s.person) [ withAsyncValidator personAsync ]
                 }
             let r = await (asyncSignup { person = Unchecked.defaultof<Person>; referrer = None } CancellationToken.None)
-            Expect.equal r (Errors [ { message = "Must not be null"; property = "person"; errorCode = "isNotNull" } ]) "null child"
+            Expect.equal r (Failure [ { message = "Must not be null"; property = "person"; errorCode = "isNotNull" } ]) "null child"
         }
 
         test "withAsyncValidator inside validateUnrequiredAsync: an absent optional child passes, a present one is validated" {
@@ -447,10 +431,10 @@ let validationAsyncOperationsTests =
                 createAsyncValidatorFor<Signup>() {
                     validateUnrequiredAsync (fun s -> s.referrer) [ withAsyncValidator personAsync ]
                 }
-            Expect.equal (await (v { person = people.[0]; referrer = None } CancellationToken.None)) Ok "None passes"
+            Expect.equal (await (v { person = people.[0]; referrer = None } CancellationToken.None)) valid "None passes"
             match await (v { person = people.[0]; referrer = Some people.[1] } CancellationToken.None) with
-            | Errors items -> Expect.equal (items |> List.map (fun i -> i.property)) [ "referrer.name" ] "dotted path"
-            | Ok -> failtest "expected Errors"
+            | Failure items -> Expect.equal (items |> List.map (fun i -> i.property)) [ "referrer.name" ] "dotted path"
+            | Success _ -> failtest "expected Errors"
         }
 
         test "withAsyncValidatorWhen does not start the nested validator when the predicate is false" {
@@ -458,7 +442,7 @@ let validationAsyncOperationsTests =
             let counting =
                 createAsyncValidatorFor<Person>() {
                     validateAsync (fun p -> p.name) [ (fun _ _ -> task { Interlocked.Increment(&started.[0]) |> ignore
-                                                                         return Ok }) ]
+                                                                         return valid }) ]
                 }
             let v =
                 createAsyncValidatorFor<Signup>() {
@@ -478,10 +462,10 @@ let validationAsyncOperationsTests =
                 }
             for _ in 1 .. 5 do
                 match await (v { person = people.[3]; referrer = None } CancellationToken.None) with
-                | Errors items ->
+                | Failure items ->
                     Expect.equal (items |> List.last |> fun i -> i.errorCode) "late" "the last declared check is reported last"
                     Expect.isGreaterThan items.Length 1 "nested errors came first"
-                | Ok -> failtest "expected Errors"
+                | Success _ -> failtest "expected Errors"
         }
     ]
 
@@ -558,7 +542,7 @@ let validationAsyncTokenTests =
                 createAsyncValidatorFor<Order>() {
                     validateAsyncCt (fun o -> o.items) [ eachItemWithAsync 3 (lineAsync inFlight maxSeen) ]
                 }
-            Expect.equal (v big CancellationToken.None |> await) Ok "valid"
+            Expect.equal (v big CancellationToken.None |> await) valid "valid"
             Expect.isLessThanOrEqual maxSeen.[0] 3 "never more than 3 items checked at once"
             Expect.isGreaterThan maxSeen.[0] 1 "but it did run concurrently"
         }
@@ -567,9 +551,9 @@ let validationAsyncTokenTests =
             let v = createAsyncValidatorFor<Order>() { validateAsyncCt (fun o -> o.items) [ eachItemWithAsync 2 (lineAsync [| 0 |] [| 0 |]) ] }
             let withNull = { id = 1; items = [ { sku = "a"; qty = 1 }; Unchecked.defaultof<Line> ] }
             match v withNull CancellationToken.None |> await with
-            | Errors [ e ] -> Expect.equal e.property "items.[1]" "path"
+            | Failure [ e ] -> Expect.equal e.property "items.[1]" "path"
             | other -> failtestf "unexpected %A" other
-            Expect.equal (v { id = 1; items = Unchecked.defaultof<Line list> } CancellationToken.None |> await) Ok "null sequence"
+            Expect.equal (v { id = 1; items = Unchecked.defaultof<Line list> } CancellationToken.None |> await) valid "null sequence"
         }
 
         test "eachItemWithAsync rejects dop < 1" {
@@ -632,8 +616,8 @@ let validationAsyncTokenTests =
             // the async rule order differs from `syncValidator` (isNotEmpty is declared last here), so compare as sets of errors per property
             for p in people do
                 let sortKey (i: ValidationItem) = i.property, i.errorCode
-                let sync = match syncValidator p with Ok -> [] | Errors e -> e |> List.sortBy sortKey
-                let asyn = match v p CancellationToken.None |> await with Ok -> [] | Errors e -> e |> List.sortBy sortKey
+                let sync = match syncValidator p with Success _ -> [] | Failure e -> e |> List.sortBy sortKey
+                let asyn = match v p CancellationToken.None |> await with Success _ -> [] | Failure e -> e |> List.sortBy sortKey
                 Expect.equal asyn sync $"person {p}"
         }
 
@@ -648,11 +632,11 @@ let validationAsyncTokenTests =
             let required = createAsyncValidatorFor<Maybe>() { validateRequiredAsyncCt (fun m -> m.code) [ check ] }
             let optional = createAsyncValidatorFor<Maybe>() { validateUnrequiredAsyncCt (fun m -> m.code) [ check ] }
             let run (v: AsyncValidator<Maybe>) m = v m CancellationToken.None |> await
-            Expect.isTrue (match run required { code = None } with Errors [ e ] -> e.errorCode = "validatorRequired" | _ -> false) "required None"
-            Expect.equal (run optional { code = None }) Ok "optional None"
+            Expect.isTrue (match run required { code = None } with Failure [ e ] -> e.errorCode = "validatorRequired" | _ -> false) "required None"
+            Expect.equal (run optional { code = None }) valid "optional None"
             Expect.equal ran.[0] 0 "no check ran for None"
-            Expect.equal (run required { code = Some "abcd" }) Ok "required Some ok"
-            Expect.isTrue (match run optional { code = Some "ab" } with Errors [ e ] -> e.errorCode = "len" | _ -> false) "optional Some fails"
+            Expect.equal (run required { code = Some "abcd" }) valid "required Some ok"
+            Expect.isTrue (match run optional { code = Some "ab" } with Failure [ e ] -> e.errorCode = "len" | _ -> false) "optional Some fails"
             Expect.equal ran.[0] 2 "both Some values ran the check"
         }
 
@@ -673,6 +657,6 @@ let validationAsyncTokenTests =
 
             let child = createAsyncValidatorFor<Line>() { validate (fun l -> l.sku) [ isNotEmpty ] }
             let withChild = withAsyncValidatorCt child "line" { sku = ""; qty = 1 } CancellationToken.None |> await
-            Expect.isTrue (match withChild with Errors [ e ] -> e.property = "line.sku" | _ -> false) "prefixed"
+            Expect.isTrue (match withChild with Failure [ e ] -> e.property = "line.sku" | _ -> false) "prefixed"
         }
     ]

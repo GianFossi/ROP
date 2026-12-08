@@ -280,9 +280,10 @@ let performanceTests =
 
         // --- Scenario 2 -------------------------------------------------------------------------------------
         perfTest "Validation DSL: 20k equipment records, 10% invalid" 20_000
-            { MaxMilliseconds = 75.0; MaxBytesPerItem = bytes 180.0 180.0 }
+            // 3.0: concatenating errors in the Messages collection costs a few bytes more than list concatenation.
+            { MaxMilliseconds = 75.0; MaxBytesPerItem = bytes 200.0 200.0 }
             (fun () -> equipment 20_000)
-            (Array.sumBy (fun e -> match validateEquipment e with Ok -> 0 | Errors es -> es.Length))
+            (Array.sumBy (fun e -> match validateEquipment e with Success _ -> 0 | Failure es -> es.Length))
             (fun errorCount -> Expect.equal errorCount 2_000 "exactly one error per invalid record")
 
         // --- Scenario 3 -------------------------------------------------------------------------------------

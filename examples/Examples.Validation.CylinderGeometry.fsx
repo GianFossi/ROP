@@ -56,14 +56,14 @@ type Cylinder( id, od, l ) =
                 validate (fun o -> o) [
                     withFunction (fun o ->
                         if o.od <= o.id
-                        then Errors ([
+                        then Failure ([
                             {
                                 errorCode = "InvalidGeometry"
                                 message = "The Outside Diameter is less than or equal to the Inside Diameter."
                                 property = "od"
                             }
                         ])
-                        else Ok
+                        else valid
                     )
                 ]
                     
@@ -74,11 +74,11 @@ type Cylinder( id, od, l ) =
 // ------------------------------------------------------------------------------------------------------ //
 
 
-Cylinder.builder( 100., 200., 1000.) // ValidationState = Ok
+Cylinder.builder( 100., 200., 1000.) // Success ((), [])
 
-Cylinder.builder( 0., 200., 1000.) // ValidationState = Errors [{ message = "Must be greater than 0" property = "id" errorCode = "isGreaterThan" }]
+Cylinder.builder( 0., 200., 1000.) // Failure [{ message = "Must be greater than 0" property = "id" errorCode = "isGreaterThan" }]
 
-Cylinder.builder( 100., 50., 1000.) // ValidationState = Errors [{ message = "The Outside Diameter is less than or equal to the Inside Diameter." property = "0d" errorCode = "Invalid Geometry" }]
+Cylinder.builder( 100., 50., 1000.) // Failure [{ message = "The Outside Diameter is less than or equal to the Inside Diameter." property = "0d" errorCode = "Invalid Geometry" }]
 
-Cylinder.builder( 0., 0., 0.) // ValidationState = Errors [{ message = "The Outside Diameter is less than or equal to the Inside Diameter." property = "0d" errorCode = "Invalid Geometry" }]
+Cylinder.builder( 0., 0., 0.) // Failure [{ message = "The Outside Diameter is less than or equal to the Inside Diameter." property = "0d" errorCode = "Invalid Geometry" }]
 
