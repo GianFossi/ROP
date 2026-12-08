@@ -15,6 +15,7 @@
 // 08/07/2026: Overall check, missing features implemented and bugs fixed.
 // 08/12/2026: Duplicates of FSharp.Core Result functions marked as deprecated.
 // 08/12/2026: Standard file header and code comments.
+// 08/12/2026: Completed the XML documentation (summary, parameters and return value).
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -495,14 +496,18 @@ module Result =
 
     // -------------------------------------------------------------------------------------- //
 
+    /// <summary>
     //// ********************
     //// **   VALIDATE   ***
     //// ********************
+    /// </summary>
 
+    /// <summary>
     ///// Merge two <c>Result</c> container, in accordance with the following criteria:
     ///// If both the two inputs are in a Ok status, propagate the first Ok status only.
     ///// If both the two inputs are in a Error status, returns the forst Error status only.
     ///// Otherwise propagate the Ok status of any of the two inputs.
+    /// </summary>
     //let inline validate (source1: Result<'T,'Error list>) (source2: Result<'T,'Error list>) : Result<'T,'Error list>=
     //    // define the behaviour
     //    let addSuccess x1 x2 = x1
@@ -652,14 +657,16 @@ module Result =
     // **    SPECIAL     **
     // ********************
 
+    /// <summary>
     /// Compose two given (SWITCH) functions in series
-    /// (i.e.: bind switchFunction1 >> bind switchFunction2).
+    /// (i.e.: bind switchFunction1 &gt;&gt; bind switchFunction2).
     ///
     /// The given (SWITCH) functions must return a <c>Result</c> container.
     ///
     /// Note: useful for composing <c>Returns</c> (result) container sequentially.
     /// Note: this composition does not accumulate errors.
-    /// Note: the infix operator version is: ">=>".
+    /// Note: the infix operator version is: "&gt;=&gt;".
+    /// </summary>
     /// <param name="switchFunction1">The first switch function to run.</param>
     /// <param name="switchFunction2">The second switch function to run, only if the first one succeeded.</param>
     /// <param name="value">The input value fed into <paramref name="switchFunction1"/>.</param>
@@ -684,8 +691,10 @@ module Result =
 
     // -------------------------------------------------------------------------------------- //
 
+    /// <summary>
     /// Applies the given "dead-end function" to a "value" and return the input "value" ignoring the results of the given function.
-    /// (">=> toSwitchFunction" is exactly the same as ">> map").
+    /// ("&gt;=&gt; toSwitchFunction" is exactly the same as "&gt;&gt; map").
+    /// </summary>
     /// <param name="successFunction">The side-effecting function to run against <paramref name="value"/>; its result is discarded.</param>
     /// <param name="value">The value to pass through unchanged.</param>
     /// <returns><paramref name="value"/>, unchanged.</returns>
@@ -716,7 +725,9 @@ module Result =
 
     // -------------------------------------------------------------------------------------- //
 
+    /// <summary>
     /// Takes two results and returns a tuple of the pair
+    /// </summary>
     /// <param name="x1">The first <c>Result</c> value.</param>
     /// <param name="x2">The second <c>Result</c> value.</param>
     /// <returns>An Ok of the tupled values if both succeeded; otherwise the first Error encountered (x1 takes priority over x2).</returns>
@@ -775,6 +786,7 @@ module Result =
 
         // -------------------------------------------------------------------------------------- //
 
+        /// <summary>
         /// Applies the given (SWITCH) function
         /// to the Success Value of the given input <c>Returns</c> (result) container,
         /// if the input container is in a Succeeded status,
@@ -786,6 +798,7 @@ module Result =
         /// Note: useful for composing <c>Returns</c> (result) container sequentially.
         /// Note: this bind does not accumulate errors.
         /// Note: this is the infix operator version of "Results.bind".
+        /// </summary>
         /// <param name="source">The input <c>Result</c> container.</param>
         /// <param name="successFunction">The switch function to bind with.</param>
         /// <returns>The result of <c>Result.bind successFunction source</c>.</returns>
@@ -799,14 +812,16 @@ module Result =
 
         // -------------------------------------------------------------------------------------- //
 
+        /// <summary>
         /// This is the infix operator version of "Results.compose".
         /// Compose two given (SWITCH) functions in series (RIGHT COMPOSITION)
-        /// (i.e.: bind switchFunction1 >> bind switchFunction2).
+        /// (i.e.: bind switchFunction1 &gt;&gt; bind switchFunction2).
         ///
         /// The given (SWITCH) functions must return a <c>Returns</c> (result) container.
         ///
         /// Note: useful for composing <c>Returns</c> (result) container sequentially.
         /// Note: this composition does not accumulate errors.
+        /// </summary>
         /// <param name="switchFunction1">The first switch function to run.</param>
         /// <param name="switchFunction2">The second switch function to run, only if the first one succeeded.</param>
         /// <returns>A single function equivalent to running <paramref name="switchFunction1"/> then <paramref name="switchFunction2"/> in sequence.</returns>
@@ -821,14 +836,16 @@ module Result =
 
         // -------------------------------------------------------------------------------------- //
 
+        /// <summary>
         /// This is the infix operator version of "Results.compose".
         /// Compose two given (SWITCH) functions in series (LEFT COMPOSITION)
-        /// (i.e.: bind successFunction1 >> bind switchFunction2).
+        /// (i.e.: bind successFunction1 &gt;&gt; bind switchFunction2).
         ///
         /// The given (SWITCH) functions must return a <c>Returns</c> (result) container.
         ///
         /// Note: useful for composing <c>Returns</c> (result) container sequentially.
         /// Note: this composition does not accumulate errors.
+        /// </summary>
         /// <param name="successFunction2">The second (right-hand) switch function, applied last.</param>
         /// <param name="successFunction1">The first (left-hand) switch function, applied first.</param>
         /// <returns>A single function equivalent to running <paramref name="successFunction1"/> then <paramref name="successFunction2"/> in sequence.</returns>
@@ -843,11 +860,13 @@ module Result =
 
         // -------------------------------------------------------------------------------------- //
 
+        /// <summary>
         /// This is the infix operator version of "Results.lift".
         /// Applies the given function, lifted/wrapped inside a a Success results (return) container,
         /// to the Success Value of the given input <c>Returns</c> (result) container,
         /// if the input container is in a Succeeded status,
         /// otherwise the existing error of the input container is propagated.
+        /// </summary>
         /// <param name="successFunction">The plain function to lift and map with.</param>
         /// <returns>A function <c>Result&lt;'a,'c&gt; -&gt; Result&lt;'b,'c&gt;</c> equivalent to <c>Result.map successFunction</c>.</returns>
         let inline (<!>) successFunction =
@@ -860,11 +879,13 @@ module Result =
 
         // -------------------------------------------------------------------------------------- //
 
+        /// <summary>
         /// This is the infix operator version of "Results.apply".
         /// Applies the given function, already wrapped inside a Success or Failure results (return) container,
         /// to the Success Value of the given input <c>Returns</c> (result) container,
         /// if both the containers are in a Succeeded status,
         /// otherwise the existing error of either the two (input and function) containers is propagated.
+        /// </summary>
         /// <param name="wrappedSuccessFunction">The function already wrapped in a <c>Result</c> container.</param>
         /// <returns>A function <c>Result&lt;'a,'c&gt; -&gt; Result&lt;'b,'c&gt;</c> equivalent to <c>Result.apply wrappedSuccessFunction</c>.</returns>
         let inline (<*>) wrappedSuccessFunction  =
@@ -877,6 +898,7 @@ module Result =
 
         // -------------------------------------------------------------------------------------- //
 
+        /// <summary>
         /// Compose two given (SWITCH) functions in parallel with an AND logic
         /// (bind switchFunction1 + bind switchFunction2).
         ///
@@ -888,10 +910,11 @@ module Result =
         ///
         /// Note: useful for composing <c>Returns</c> (result) container in parallel.
         /// Note: this composition may accumulate errors, if this behavior is implemented in the "addFailure" function.
-        /// Note: the infix operator version is: "&&&".
+        /// Note: the infix operator version is: "&amp;&amp;&amp;".
         /// Note: this is the infix operator version of "Results.plus".
         /// Currently commented out: Result has no "plus" combinator defined in this module (unlike Returns.plus),
-        /// so the parallel "&&&" operator is not available here.
+        /// so the parallel "&amp;&amp;&amp;" operator is not available here.
+        /// </summary>
         //let inline (&&&) switchFunction1 switchFunction2 =
         //    let addSuccess s1 _ = s1
         //    let addFailure errs1 errs2 = errs1 @ errs2  // concatenate error messages.
@@ -1020,7 +1043,10 @@ type ResultlBuilder() =
 /// </summary>
 [<AutoOpen>]
 module ResultlBuilder =
+    /// <summary>
     /// Wraps computations in an error handling computation expression.
+    /// </summary>
+    /// <returns>The builder instance behind <c>result { }</c>.</returns>
     let result = ResultlBuilder()
 
 // ****************************************************************************************************** //

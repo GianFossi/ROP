@@ -62,6 +62,7 @@ jobs:
           test "$code" -eq 2
           # Every F# block of the user manual must run (uses the Debug build above).
           dotnet fsi --warnon:3390 --warnaserror+ docs/CheckManual.fsx
+          dotnet fsi --warnon:3390 --warnaserror+ docs/GenerateReference.fsx --check
 
       - name: Run tests (net8.0)
         run: dotnet run --project Test/Test.fsproj --configuration Release --framework net8.0

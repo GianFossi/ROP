@@ -17,10 +17,13 @@
 // 08/12/2026: Asynchronous DSL, cancellation token, eachItemWithAsync (1.3.0).
 // 08/12/2026: Standard file header and code comments.
 // 08/12/2026: XML documentation warnings (3390) resolved.
+// 08/12/2026: Completed the XML documentation (summary, parameters and return value).
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
+/// <summary>
 /// Contains error propagation functions and a computation expression builder for Railway-Oriented-Programming (ROP).
+/// </summary>
 namespace ROP
 
 // ****************************************************************************************************** //
@@ -49,11 +52,17 @@ module Validation =
     /// </summary>
     type ValidationItem =
         {
+            /// <summary>
             /// Human-readable description of why the validation failed.
+            /// </summary>
             message: string
+            /// <summary>
             /// The property path (e.g. "Name", "Address.City", "Items.[2].Sku") the failure relates to.
+            /// </summary>
             property: string
+            /// <summary>
             /// A machine-readable code identifying the validator that produced this failure (e.g. "isNotEmpty").
+            /// </summary>
             errorCode: string
         }
 
@@ -62,9 +71,13 @@ module Validation =
     /// or <c>Errors</c> carrying every <c>ValidationItem</c> that failed.
     /// </summary>
     type ValidationState =
+        /// <summary>
         /// One or more validation failures occurred.
+        /// </summary>
         | Errors of ValidationItem list
+        /// <summary>
         /// Validation succeeded; there is nothing to report.
+        /// </summary>
         | Ok
 
     /// <summary>
@@ -73,11 +86,15 @@ module Validation =
     /// </summary>
     type PropertyValidatorConfig =
         {
+            /// <summary>
             /// Determines whether this property's validators should run at all for a given record instance
             /// (used to implement the conditional "...When" operations); always-true for the unconditional ones.
+            /// </summary>
             predicate: (obj -> bool)
+            /// <summary>
             /// The compiled validator functions to run against the record (each closes over the property getter),
             /// each producing its own independent <c>ValidationState</c>.
+            /// </summary>
             validators: (obj -> ValidationState) list
         }
 
@@ -86,9 +103,13 @@ module Validation =
     /// either the unwrapped inner value should be validated, or validation of this property should be skipped entirely.
     /// </summary>
     type MatchResult<'propertyType> =
+        /// <summary>
         /// The wrapped value was matched and should be validated as 'propertyType.
+        /// </summary>
         | Unwrapped of 'propertyType
+        /// <summary>
         /// The wrapped value did not match the expected case; skip validation for this property.
+        /// </summary>
         | Ignore
 
     /// <summary>
@@ -249,6 +270,7 @@ module Validation =
         /// <param name="config">The validator declarations accumulated so far.</param>
         /// <param name="propertyGetter">Quoted expression selecting the property to validate.</param>
         /// <param name="validatorFunctions">The validators to run against the selected property's value.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validate")>]
         member this.validate (config: PropertyValidatorConfig list,
                               propertyGetter:Expression<Func<'targetType,'propertyType>>,
@@ -269,6 +291,7 @@ module Validation =
         /// <param name="propertyGetter">Quoted expression selecting the wrapped property.</param>
         /// <param name="unwrapper">Extracts the underlying primitive value out of the single-case union.</param>
         /// <param name="validatorFunctions">The validators to run against the unwrapped value.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateSingleCaseUnion")>]
         member this.validateSingleCaseUnion(config: PropertyValidatorConfig list,
                                             propertyGetter:Expression<Func<'targetType,'wrappedPropertyType>>,
@@ -289,6 +312,7 @@ module Validation =
         /// <param name="propertyGetter">Quoted expression selecting the wrapped property.</param>
         /// <param name="unwrapper">Attempts to unwrap the relevant case; returns <c>Ignore</c> when it doesn't apply.</param>
         /// <param name="validatorFunctions">The validators to run against the unwrapped value.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateUnion")>]
         member this.validateUnion(config: PropertyValidatorConfig list,
                                   propertyGetter:Expression<Func<'targetType,'wrappedPropertyType>>,
@@ -308,6 +332,7 @@ module Validation =
         /// <param name="config">The validator declarations accumulated so far.</param>
         /// <param name="propertyGetter">Quoted expression selecting the optional property.</param>
         /// <param name="validatorFunctions">The validators to run against the unwrapped value when present.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateRequired")>]
         member this.validateRequired (config: PropertyValidatorConfig list,
                                       propertyGetter:Expression<Func<'targetType,'propertyType option>>,
@@ -326,6 +351,7 @@ module Validation =
         /// <param name="config">The validator declarations accumulated so far.</param>
         /// <param name="propertyGetter">Quoted expression selecting the optional property.</param>
         /// <param name="validatorFunctions">The validators to run against the unwrapped value when present.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateUnrequired")>]
         member this.validateUnrequired (config: PropertyValidatorConfig list,
                                         propertyGetter:Expression<Func<'targetType,'propertyType option>>,
@@ -344,6 +370,7 @@ module Validation =
         /// <param name="predicate">Record-level condition gating whether this property's validators run at all.</param>
         /// <param name="propertyGetter">Quoted expression selecting the property to validate.</param>
         /// <param name="validatorFunctions">The validators to run against the selected property's value.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateWhen")>]
         member this.validateWhen (config: PropertyValidatorConfig list,
                                   predicate:('targetType -> bool),
@@ -365,6 +392,7 @@ module Validation =
         /// <param name="predicate">Record-level condition gating whether this property's validators run at all.</param>
         /// <param name="propertyGetter">Quoted expression selecting the optional property.</param>
         /// <param name="validatorFunctions">The validators to run against the unwrapped value when present.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateRequiredWhen")>]
         member this.validateRequiredWhen (config: PropertyValidatorConfig list,
                                           predicate:('targetType -> bool),
@@ -385,6 +413,7 @@ module Validation =
         /// <param name="predicate">Record-level condition gating whether this property's validators run at all.</param>
         /// <param name="propertyGetter">Quoted expression selecting the optional property.</param>
         /// <param name="validatorFunctions">The validators to run against the unwrapped value when present.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateUnrequiredWhen")>]
         member this.validateUnrequiredWhen (config: PropertyValidatorConfig list,
                                             predicate:('targetType -> bool),
@@ -434,6 +463,7 @@ module Validation =
     /// </summary>
     /// <param name="propertyName">The name/path of the property being validated (supplied by the CE plumbing).</param>
     /// <param name="value">The property value to check.</param>
+    /// <returns><c>Ok</c> when the rule holds, otherwise <c>Errors</c> with the property name and an error code.</returns>
     let isNotNull propertyName value =
         match isNull(value) with
         | true -> Errors([{ message = "Must not be null"; property = propertyName ; errorCode = "isNotNull" }])
@@ -533,6 +563,7 @@ module Validation =
     /// </summary>
     /// <param name="propertyName">The name/path of the property being validated (supplied by the CE plumbing).</param>
     /// <param name="value">The sequence to check.</param>
+    /// <returns><c>Ok</c> when the rule holds, otherwise <c>Errors</c> with the property name and an error code.</returns>
     let isEmpty propertyName (value:seq<'item>) = // this also applies to strings
         if not ( isNull(value) || seqIsEmpty value) then
             Errors([{ message = "Must be empty"; property = propertyName ; errorCode = "isEmpty" }])
@@ -611,6 +642,7 @@ module Validation =
     /// </summary>
     /// <param name="propertyName">The name/path of the property being validated (supplied by the CE plumbing).</param>
     /// <param name="value">The string to check.</param>
+    /// <returns><c>Ok</c> when the rule holds, otherwise <c>Errors</c> with the property name and an error code.</returns>
     let isNotEmptyOrWhitespace propertyName (value:string) =
         // Checked from most to least specific so the error message pinpoints exactly which condition failed.
         if isNull(value) then
@@ -742,9 +774,13 @@ module Validation =
     /// </summary>
     type AsyncPropertyValidatorConfig =
         {
+            /// <summary>
             /// Whether this declaration applies to a given record (always true for the unconditional operations).
+            /// </summary>
             predicate: (obj -> bool)
+            /// <summary>
             /// The compiled validators, each given the cancellation token and producing its own independent task of a <c>ValidationState</c>.
+            /// </summary>
             validators: (obj -> CancellationToken -> Task<ValidationState>) list
         }
 
@@ -900,6 +936,7 @@ module Validation =
         /// <param name="config">The declarations so far.</param>
         /// <param name="propertyGetter">Quoted expression selecting the property.</param>
         /// <param name="validatorFunctions">The synchronous validators to run on the property's value.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validate")>]
         member this.validate (config: AsyncPropertyValidatorConfig list,
                               propertyGetter:Expression<Func<'targetType,'propertyType>>,
@@ -916,6 +953,7 @@ module Validation =
         /// <param name="predicate">Whether the validators apply to the record.</param>
         /// <param name="propertyGetter">Quoted expression selecting the property.</param>
         /// <param name="validatorFunctions">The synchronous validators.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateWhen")>]
         member this.validateWhen (config: AsyncPropertyValidatorConfig list,
                                   predicate:('targetType -> bool),
@@ -932,6 +970,7 @@ module Validation =
         /// <param name="config">The declarations so far.</param>
         /// <param name="propertyGetter">Quoted expression selecting the property.</param>
         /// <param name="validatorFunctions">The asynchronous validators (see <see cref="satisfiesAsync"/>, <see cref="toAsync"/>).</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateAsync")>]
         member this.validateAsync (config: AsyncPropertyValidatorConfig list,
                                    propertyGetter:Expression<Func<'targetType,'propertyType>>,
@@ -948,6 +987,7 @@ module Validation =
         /// <param name="predicate">Whether the validators apply to the record.</param>
         /// <param name="propertyGetter">Quoted expression selecting the property.</param>
         /// <param name="validatorFunctions">The asynchronous validators.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateAsyncWhen")>]
         member this.validateAsyncWhen (config: AsyncPropertyValidatorConfig list,
                                        predicate:('targetType -> bool),
@@ -963,6 +1003,7 @@ module Validation =
         /// <summary>Declares a synchronous check on the WHOLE record (e.g. a validator built with <c>createValidatorFor</c>, or a cross-field rule).</summary>
         /// <param name="config">The declarations so far.</param>
         /// <param name="validator">The record-level check.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateRecord")>]
         member this.validateRecord (config: AsyncPropertyValidatorConfig list, validator: 'targetType -> ValidationState) =
             config @ [
@@ -975,6 +1016,7 @@ module Validation =
         /// <summary>Declares an asynchronous check on the WHOLE record (e.g. uniqueness against a database).</summary>
         /// <param name="config">The declarations so far.</param>
         /// <param name="validator">The asynchronous record-level check.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateRecordAsync")>]
         member this.validateRecordAsync (config: AsyncPropertyValidatorConfig list, validator: 'targetType -> Task<ValidationState>) =
             config @ [
@@ -990,6 +1032,7 @@ module Validation =
         /// <param name="config">The declarations so far.</param>
         /// <param name="propertyGetter">Quoted expression selecting the optional property.</param>
         /// <param name="validatorFunctions">The synchronous validators.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateRequired")>]
         member this.validateRequired (config: AsyncPropertyValidatorConfig list,
                                       propertyGetter:Expression<Func<'targetType,'propertyType option>>,
@@ -1001,6 +1044,7 @@ module Validation =
         /// <param name="config">The declarations so far.</param>
         /// <param name="propertyGetter">Quoted expression selecting the optional property.</param>
         /// <param name="validatorFunctions">The synchronous validators.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateUnrequired")>]
         member this.validateUnrequired (config: AsyncPropertyValidatorConfig list,
                                         propertyGetter:Expression<Func<'targetType,'propertyType option>>,
@@ -1013,6 +1057,7 @@ module Validation =
         /// <param name="predicate">Whether the validators apply to the record.</param>
         /// <param name="propertyGetter">Quoted expression selecting the optional property.</param>
         /// <param name="validatorFunctions">The synchronous validators.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateRequiredWhen")>]
         member this.validateRequiredWhen (config: AsyncPropertyValidatorConfig list,
                                           predicate:('targetType -> bool),
@@ -1026,6 +1071,7 @@ module Validation =
         /// <param name="predicate">Whether the validators apply to the record.</param>
         /// <param name="propertyGetter">Quoted expression selecting the optional property.</param>
         /// <param name="validatorFunctions">The synchronous validators.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateUnrequiredWhen")>]
         member this.validateUnrequiredWhen (config: AsyncPropertyValidatorConfig list,
                                             predicate:('targetType -> bool),
@@ -1038,6 +1084,7 @@ module Validation =
         /// <param name="config">The declarations so far.</param>
         /// <param name="propertyGetter">Quoted expression selecting the optional property.</param>
         /// <param name="validatorFunctions">The asynchronous validators.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateRequiredAsync")>]
         member this.validateRequiredAsync (config: AsyncPropertyValidatorConfig list,
                                            propertyGetter:Expression<Func<'targetType,'propertyType option>>,
@@ -1049,6 +1096,7 @@ module Validation =
         /// <param name="config">The declarations so far.</param>
         /// <param name="propertyGetter">Quoted expression selecting the optional property.</param>
         /// <param name="validatorFunctions">The asynchronous validators.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateUnrequiredAsync")>]
         member this.validateUnrequiredAsync (config: AsyncPropertyValidatorConfig list,
                                              propertyGetter:Expression<Func<'targetType,'propertyType option>>,
@@ -1061,6 +1109,7 @@ module Validation =
         /// <param name="predicate">Whether the validators apply to the record.</param>
         /// <param name="propertyGetter">Quoted expression selecting the optional property.</param>
         /// <param name="validatorFunctions">The asynchronous validators.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateRequiredAsyncWhen")>]
         member this.validateRequiredAsyncWhen (config: AsyncPropertyValidatorConfig list,
                                                predicate:('targetType -> bool),
@@ -1074,6 +1123,7 @@ module Validation =
         /// <param name="predicate">Whether the validators apply to the record.</param>
         /// <param name="propertyGetter">Quoted expression selecting the optional property.</param>
         /// <param name="validatorFunctions">The asynchronous validators.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateUnrequiredAsyncWhen")>]
         member this.validateUnrequiredAsyncWhen (config: AsyncPropertyValidatorConfig list,
                                                  predicate:('targetType -> bool),
@@ -1089,6 +1139,7 @@ module Validation =
         /// <param name="propertyGetter">Quoted expression selecting the wrapped property.</param>
         /// <param name="unwrapper">Extracts the underlying value.</param>
         /// <param name="validatorFunctions">The synchronous validators.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateSingleCaseUnion")>]
         member this.validateSingleCaseUnion (config: AsyncPropertyValidatorConfig list,
                                              propertyGetter:Expression<Func<'targetType,'wrappedPropertyType>>,
@@ -1102,6 +1153,7 @@ module Validation =
         /// <param name="propertyGetter">Quoted expression selecting the wrapped property.</param>
         /// <param name="unwrapper">Attempts to unwrap the relevant case.</param>
         /// <param name="validatorFunctions">The synchronous validators.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateUnion")>]
         member this.validateUnion (config: AsyncPropertyValidatorConfig list,
                                    propertyGetter:Expression<Func<'targetType,'wrappedPropertyType>>,
@@ -1115,6 +1167,7 @@ module Validation =
         /// <param name="propertyGetter">Quoted expression selecting the wrapped property.</param>
         /// <param name="unwrapper">Extracts the underlying value.</param>
         /// <param name="validatorFunctions">The asynchronous validators.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateSingleCaseUnionAsync")>]
         member this.validateSingleCaseUnionAsync (config: AsyncPropertyValidatorConfig list,
                                                   propertyGetter:Expression<Func<'targetType,'wrappedPropertyType>>,
@@ -1128,6 +1181,7 @@ module Validation =
         /// <param name="propertyGetter">Quoted expression selecting the wrapped property.</param>
         /// <param name="unwrapper">Attempts to unwrap the relevant case.</param>
         /// <param name="validatorFunctions">The asynchronous validators.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateUnionAsync")>]
         member this.validateUnionAsync (config: AsyncPropertyValidatorConfig list,
                                         propertyGetter:Expression<Func<'targetType,'wrappedPropertyType>>,
@@ -1146,6 +1200,7 @@ module Validation =
         /// <param name="config">The declarations so far.</param>
         /// <param name="propertyGetter">Quoted expression selecting the property.</param>
         /// <param name="validatorFunctions">The token-aware asynchronous validators.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateAsyncCt")>]
         member this.validateAsyncCt (config: AsyncPropertyValidatorConfig list,
                                      propertyGetter:Expression<Func<'targetType,'propertyType>>,
@@ -1162,6 +1217,7 @@ module Validation =
         /// <param name="predicate">Whether the validators apply to the record.</param>
         /// <param name="propertyGetter">Quoted expression selecting the property.</param>
         /// <param name="validatorFunctions">The token-aware asynchronous validators.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateAsyncWhenCt")>]
         member this.validateAsyncWhenCt (config: AsyncPropertyValidatorConfig list,
                                          predicate:('targetType -> bool),
@@ -1178,6 +1234,7 @@ module Validation =
         /// <param name="config">The declarations so far.</param>
         /// <param name="propertyGetter">Quoted expression selecting the <c>option</c> property.</param>
         /// <param name="validatorFunctions">The token-aware asynchronous validators.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateRequiredAsyncCt")>]
         member this.validateRequiredAsyncCt (config: AsyncPropertyValidatorConfig list,
                                              propertyGetter:Expression<Func<'targetType,'propertyType option>>,
@@ -1189,6 +1246,7 @@ module Validation =
         /// <param name="config">The declarations so far.</param>
         /// <param name="propertyGetter">Quoted expression selecting the <c>option</c> property.</param>
         /// <param name="validatorFunctions">The token-aware asynchronous validators.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateUnrequiredAsyncCt")>]
         member this.validateUnrequiredAsyncCt (config: AsyncPropertyValidatorConfig list,
                                                propertyGetter:Expression<Func<'targetType,'propertyType option>>,
@@ -1199,6 +1257,7 @@ module Validation =
         /// <summary>Like <c>validateRecordAsync</c>: an asynchronous check on the WHOLE record that receives the <c>CancellationToken</c> of the run.</summary>
         /// <param name="config">The declarations so far.</param>
         /// <param name="validator">The token-aware record-level check.</param>
+        /// <returns>The declarations so far, followed by the new rule.</returns>
         [<CustomOperation("validateRecordAsyncCt")>]
         member this.validateRecordAsyncCt (config: AsyncPropertyValidatorConfig list, validator: 'targetType -> CancellationToken -> Task<ValidationState>) =
             config @ [

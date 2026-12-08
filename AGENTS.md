@@ -37,7 +37,7 @@ The library and test project multi-target `net8.0` (LTS) and `net10.0`, so comma
 
 **Layout:** the library is in `src/`, the example scripts in `examples/`, tests in `Test/`, benchmarks in `Bench/`.
 
-**Manual:** `docs/MANUAL.md` is the user manual; every `fsharp` block in it must be a self-contained script (checked by `dotnet fsi docs/CheckManual.fsx` after a Debug build of `src/`).
+**Manual:** `docs/MANUAL.md` is the user manual; every `fsharp` block in it must be a self-contained script (checked by `dotnet fsi docs/CheckManual.fsx` after a Debug build of `src/`). Its "Function reference" chapter is generated from the XML comments: after changing the public API or its docs run `dotnet fsi docs/GenerateReference.fsx` (CI runs it with `--check`).
 
 ## Architecture
 

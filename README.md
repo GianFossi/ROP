@@ -1009,6 +1009,7 @@ ROP/
 ├── docs/
 │   ├── MANUAL.md              # user manual, organised by problem
 │   ├── CheckManual.fsx        # runs every F# block of the manual (CI)
+│   ├── GenerateReference.fsx  # writes the function reference of the manual (CI checks it)
 │   └── ZERO-ALLOC.md          # hot paths vs ROP: measured costs and the boundary
 ├── Bench/
 │   ├── AllocProbe/            # allocation probe backing ZERO-ALLOC.md (not in ROP.sln)

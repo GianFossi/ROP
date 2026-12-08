@@ -11,6 +11,7 @@
 // 08/12/2026: tryCatch and tryCatchWith.
 // 08/12/2026: withTimeout and retry.
 // 08/12/2026: Standard file header and code comments.
+// 08/12/2026: Completed the XML documentation (summary, parameters and return value).
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -24,13 +25,21 @@ open System.Threading.Tasks
 /// <summary>How <c>ReturnsTask.retry</c> repeats a failed operation.</summary>
 type RetryPolicy =
     {
+        /// <summary>
         /// Total number of attempts, the first one included (at least 1).
+        /// </summary>
         MaxAttempts: int
+        /// <summary>
         /// Pause before the second attempt; it doubles at every following attempt.
+        /// </summary>
         BaseDelay: TimeSpan
+        /// <summary>
         /// Upper limit of a pause.
+        /// </summary>
         MaxDelay: TimeSpan
+        /// <summary>
         /// When true each pause is a random value between half of it and all of it.
+        /// </summary>
         Jitter: bool
     }
 
@@ -628,5 +637,8 @@ type ReturnsTaskBuilder() =
 /// <summary>Hosts the shared <see cref="ReturnsTaskBuilder"/> instance used to enter <c>returnsTask { ... }</c>.</summary>
 [<AutoOpen>]
 module ReturnsTaskBuilder =
+    /// <summary>
     /// The asynchronous counterpart of <c>returns { }</c>.
+    /// </summary>
+    /// <returns>The builder instance behind <c>returnsTask { }</c>.</returns>
     let returnsTask = ReturnsTaskBuilder()

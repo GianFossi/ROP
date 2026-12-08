@@ -17,6 +17,7 @@
 // 23/09/2026: 1.1.0 and 1.2.0: warning aggregation, fail-fast traversals, context, filter, recover, foldSteps, hot-path optimizations.
 // 08/12/2026: Counterparts of the FSharp.Core Result functions (1.3.0).
 // 08/12/2026: Standard file header and code comments.
+// 08/12/2026: Completed the XML documentation (summary, parameters and return value).
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -285,8 +286,10 @@ module Returns =
         | Success (x,_) -> x
         | _ -> value
 
+    /// <summary>
     /// Takes a <c>Returns</c> (result) container and extract its Value in case of Success.
     /// Otherwise, determine which (default) Value has to be to returned, in base to the generated list of Errors, using a given function as selector.
+    /// </summary>
     /// <param name="compensation">The function that work as a selector to return the prover default value.</param>
     /// <param name="returns">The input <c>Returns</c> (result) type.</param>
     /// <returns>The Success value, or the result of applying <paramref name="compensation"/> to the accumulated errors when the input is a Failure.</returns>
@@ -448,6 +451,7 @@ module Returns =
     /// </summary>
     /// <param name="action">The function applied to the Success value, for its side effect.</param>
     /// <param name="returns">The input <c>Returns</c> (result) type.</param>
+    /// <returns>Unit: the function is called only for its side effect.</returns>
     let inline iter (action: 'TSuccess -> unit) (returns: Returns<'TSuccess,'TMessage>) : unit =
         match returns with
         | Success (x,_) -> action x
@@ -913,6 +917,7 @@ module Returns =
 
     // -------------------------------------------------------------------------------------- //
 
+    /// <summary>
     /// Applies the given function, lifted/wrapped inside a  results (return) container in the Success status,
     /// to the Success Value of the given input <c>Returns</c> (result) container,
     /// if the input container is in a Succeeded status,
@@ -922,6 +927,7 @@ module Returns =
     /// ( Synonym of "lift" <see cref="lift"/> ).
     ///
     /// The function is applied to the first returns argument, then to the second returns argument, then to the third returns argument.
+    /// </summary>
     /// <param name="successFunction">The 3-argument function to lift and apply.</param>
     /// <param name="returns1">The first input <c>Returns</c> (result) type.</param>
     /// <param name="returns2">The second input <c>Returns</c> (result) type.</param>
@@ -941,6 +947,7 @@ module Returns =
 
     // -------------------------------------------------------------------------------------- //
 
+    /// <summary>
     /// Applies the given function, lifted/wrapped inside a  results (return) container in the Success status,
     /// to the Success Value of the given input <c>Returns</c> (result) container,
     /// if the input container is in a Succeeded status,
@@ -950,6 +957,7 @@ module Returns =
     /// ( Synonym of "lift" <see cref="lift"/> ).
     ///
     /// The function is applied to the first returns argument, then to the second returns argument, then to the third returns argument, then to the fourth returns argument.
+    /// </summary>
     /// <param name="successFunction">The 4-argument function to lift and apply.</param>
     /// <param name="returns1">The first input <c>Returns</c> (result) type.</param>
     /// <param name="returns2">The second input <c>Returns</c> (result) type.</param>
@@ -1030,10 +1038,12 @@ module Returns =
     ///// otherwise the existing error messages of one of the two function and input <c>Returns</c> (result) container are propagated.
     ///// </summary>
 
+    /// <summary>
     ///// Merge two <c>Returns</c> (result) container, in accordance with the following criteria:
     ///// If both the two inputs are in a success status, returns the first Success (merging any of their warning messages, if any).
     ///// If both the two inputs are in a failure status, returns a failure value, merging their error messages.
     ///// Otherwise propagate the Success status of any of the two inputs.
+    /// </summary>
     //let inline validate (returns1 : Returns<'TSuccess,'TMessage>) (returns2 : Returns<'TSuccess,'TMessage>) =
     //    match (returns1, returns2) with
     //    | Success (s1,msgs1), Success (_,msgs2) -> Success ( s1, msgs1@msgs2 )
@@ -1200,14 +1210,16 @@ module Returns =
     // **    SPECIAL     **
     // ********************
 
+    /// <summary>
     /// Compose two given (SWITCH) functions in series
-    /// (i.e.: bind switchFunction1 >> bind switchFunction2).
+    /// (i.e.: bind switchFunction1 &gt;&gt; bind switchFunction2).
     ///
     /// The given (SWITCH) functions must return a <c>Returns</c> (result) container.
     ///
     /// Note: useful for composing <c>Returns</c> (result) container sequentially.
     /// Note: this composition does not accumulate errors.
-    /// Note: the infix operator version is: ">=>".
+    /// Note: the infix operator version is: "&gt;=&gt;".
+    /// </summary>
     /// <param name="switchFunction1">The first switch function to run.</param>
     /// <param name="switchFunction2">The second switch function to run, only if the first one succeeded.</param>
     /// <param name="value">The input value fed into <paramref name="switchFunction1"/>.</param>
@@ -1232,6 +1244,7 @@ module Returns =
 
     // -------------------------------------------------------------------------------------- //
 
+    /// <summary>
     /// Compose two given (SWITCH) functions in parallel with an AND logic
     /// (bind switchFunction1 + bind switchFunction2).
     ///
@@ -1243,7 +1256,8 @@ module Returns =
     ///
     /// Note: useful for composing <c>Returns</c> (result) container in parallel.
     /// Note: this composition may accumulate errors, if this behavior is implemented in the "addFailure" function.
-    /// Note: the infix operator version is: "&&&".
+    /// Note: the infix operator version is: "&amp;&amp;&amp;".
+    /// </summary>
     /// <param name="addSuccess">Define the behavior of the plus (composition), in case of success of both the input sources.</param>
     /// <param name="addFailure">Define the behavior of the plus (composition), in case of failure of both the input sources.</param>
     /// <param name="switchFunction1">The first switch function to run against <paramref name="value"/>.</param>
@@ -1261,8 +1275,10 @@ module Returns =
 
     // -------------------------------------------------------------------------------------- //
 
+    /// <summary>
     /// Applies the given "dead-end function" to a "value" and return the input "value" ignoring the results of the given function.
-    /// (">=> toSwitchFunction" is exactly the same as ">> map").
+    /// ("&gt;=&gt; toSwitchFunction" is exactly the same as "&gt;&gt; map").
+    /// </summary>
     /// <param name="successFunction">The side-effecting function to run against <paramref name="value"/>; its result is discarded.</param>
     /// <param name="value">The value to pass through unchanged.</param>
     /// <returns><paramref name="value"/>, unchanged.</returns>
@@ -1293,7 +1309,9 @@ module Returns =
 
     // -------------------------------------------------------------------------------------- //
 
+    /// <summary>
     /// Takes two results and returns a tuple of the pair
+    /// </summary>
     /// <param name="x1">The first <c>Returns</c> value.</param>
     /// <param name="x2">The second <c>Returns</c> value.</param>
     /// <returns>A Success of the tupled values (warnings merged) if both succeeded; otherwise the first Failure encountered (x1 takes priority over x2).</returns>
@@ -1505,6 +1523,7 @@ module Returns =
 
         // -------------------------------------------------------------------------------------- //
 
+        /// <summary>
         /// Applies the given (SWITCH) function
         /// to the Success Value of the given input <c>Returns</c> (result) container,
         /// if the input container is in a Succeeded status,
@@ -1516,6 +1535,7 @@ module Returns =
         /// Note: useful for composing <c>Returns</c> (result) container sequentially.
         /// Note: this bind does not accumulate errors.
         /// Note: this is the infix operator version of "Results.bind".
+        /// </summary>
         /// <param name="returns">The input <c>Returns</c> (result) container.</param>
         /// <param name="successFunction">The switch function to bind with.</param>
         /// <returns>The result of <c>Returns.bind successFunction returns</c>.</returns>
@@ -1529,14 +1549,16 @@ module Returns =
 
         // -------------------------------------------------------------------------------------- //
 
+        /// <summary>
         /// This is the infix operator version of "Results.compose".
         /// Compose two given (SWITCH) functions in series (RIGHT COMPOSITION)
-        /// (i.e.: bind switchFunction1 >> bind switchFunction2).
+        /// (i.e.: bind switchFunction1 &gt;&gt; bind switchFunction2).
         ///
         /// The given (SWITCH) functions must return a <c>Returns</c> (result) container.
         ///
         /// Note: useful for composing <c>Returns</c> (result) container sequentially.
         /// Note: this composition does not accumulate errors.
+        /// </summary>
         /// <param name="switchFunction1">The first switch function to run.</param>
         /// <param name="switchFunction2">The second switch function to run, only if the first one succeeded.</param>
         /// <returns>A single function equivalent to running <paramref name="switchFunction1"/> then <paramref name="switchFunction2"/> in sequence.</returns>
@@ -1551,14 +1573,16 @@ module Returns =
 
         // -------------------------------------------------------------------------------------- //
 
+        /// <summary>
         /// This is the infix operator version of "Results.compose".
         /// Compose two given (SWITCH) functions in series (LEFT COMPOSITION)
-        /// (i.e.: bind successFunction1 >> bind switchFunction2).
+        /// (i.e.: bind successFunction1 &gt;&gt; bind switchFunction2).
         ///
         /// The given (SWITCH) functions must return a <c>Returns</c> (result) container.
         ///
         /// Note: useful for composing <c>Returns</c> (result) container sequentially.
         /// Note: this composition does not accumulate errors.
+        /// </summary>
         /// <param name="successFunction2">The second (right-hand) switch function, applied last.</param>
         /// <param name="successFunction1">The first (left-hand) switch function, applied first.</param>
         /// <returns>A single function equivalent to running <paramref name="successFunction1"/> then <paramref name="successFunction2"/> in sequence.</returns>
@@ -1573,11 +1597,13 @@ module Returns =
 
         // -------------------------------------------------------------------------------------- //
 
+        /// <summary>
         /// This is the infix operator version of "Results.lift".
         /// Applies the given function, lifted/wrapped inside a a Success results (return) container,
         /// to the Success Value of the given input <c>Returns</c> (result) container,
         /// if the input container is in a Succeeded status,
         /// otherwise the existing error of the input container is propagated.
+        /// </summary>
         /// <param name="successFunction">The plain function to lift and map with.</param>
         /// <returns>A function <c>Returns&lt;'a,'c&gt; -&gt; Returns&lt;'b,'c&gt;</c> equivalent to <c>Returns.map successFunction</c>.</returns>
         let inline (<!>) successFunction =
@@ -1590,11 +1616,13 @@ module Returns =
 
         // -------------------------------------------------------------------------------------- //
 
+        /// <summary>
         /// This is the infix operator version of "Results.apply".
         /// Applies the given function, already wrapped inside a Success or Failure results (return) container,
         /// to the Success Value of the given input <c>Returns</c> (result) container,
         /// if both the containers are in a Succeeded status,
         /// otherwise the existing error of either the two (input and function) containers is propagated.
+        /// </summary>
         /// <param name="wrappedSuccessFunction">The function already wrapped in a <c>Returns</c> container.</param>
         /// <returns>A function <c>Returns&lt;'a,'c&gt; -&gt; Returns&lt;'b,'c&gt;</c> equivalent to <c>Returns.apply wrappedSuccessFunction</c>.</returns>
         let inline (<*>) wrappedSuccessFunction  =
@@ -1607,22 +1635,15 @@ module Returns =
 
         // -------------------------------------------------------------------------------------- //
 
-        /// Compose two given (SWITCH) functions in parallel with an AND logic
-        /// (bind switchFunction1 + bind switchFunction2).
-        ///
-        /// The behavior of the composition shall be specified by two other additional functions:
-        /// By the "addSuccess" function in case of Success of "successFunction1 returns" and "successFunction2 returns".
-        /// By the "addFailure" function in case of Failure of "successFunction1 returns" and "successFunction2 returns".
-        ///
-        /// The given (SHWITCH) functions must return a <c>Returns</c> (result) container.
-        ///
-        /// Note: useful for composing <c>Returns</c> (result) container in parallel.
-        /// Note: this composition may accumulate errors, if this behavior is implemented in the "addFailure" function.
-        /// Note: the infix operator version is: "&&&".
-        /// Note: this is the infix operator version of "Results.plus".
+        /// <summary>
+        /// Runs two switch functions in parallel, with AND logic, on the same input.
+        /// On double success the value of the first branch is kept and the warnings of both are collected;
+        /// if either fails the result is a Failure, and the errors of both branches are accumulated.
+        /// </summary>
         /// <param name="switchFunction1">The first switch function to run against the shared input.</param>
         /// <param name="switchFunction2">The second switch function to run against the shared input.</param>
         /// <returns>A single function running both switch functions in parallel, keeping the first Success value and concatenating errors on double failure.</returns>
+        /// <param name="value">The input given to both switch functions.</param>
         let inline (&&&) switchFunction1 switchFunction2 =
             // On double-success, arbitrarily keep the first branch's value (the caller only wanted validation,
             // not a value to combine); on double-failure, concatenate both branches' error messages.
@@ -1689,8 +1710,10 @@ type ReturnsBuilder() =
     /// <returns>The result of <c>Returns.map f x</c>.</returns>
     member inline _.BindReturn(x: Returns<'T, 'U>, [<InlineIfLambda>] f: 'T -> 'R) : Returns<'R,'U> = Returns.map f x
 
+    /// <summary>
     /// Enables the <c>and!</c> syntax for parallel binding.
     /// Both branches are evaluated independently; errors from both failures are accumulated.
+    /// </summary>
     /// <param name="t1">The first parallel branch.</param>
     /// <param name="t2">The second parallel branch.</param>
     /// <returns>A Success of the tupled values (warnings merged) if both succeeded; a Failure with both branches' errors concatenated if both failed; otherwise the single Failure that occurred.</returns>
@@ -1820,7 +1843,10 @@ type ReturnsBuilder() =
 /// </summary>
 [<AutoOpen>]
 module ReturnsBuilder =
+    /// <summary>
     /// Wraps computations in an error handling computation expression.
+    /// </summary>
+    /// <returns>The builder instance behind <c>returns { }</c>.</returns>
     let returns = ReturnsBuilder()
 
 // ****************************************************************************************************** //

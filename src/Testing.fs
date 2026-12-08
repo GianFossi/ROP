@@ -8,6 +8,7 @@
 //
 // 23/09/2026: Start.
 // 08/12/2026: Standard file header and code comments.
+// 08/12/2026: Completed the XML documentation (summary, parameters and return value).
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -88,6 +89,7 @@ let expectFailure (returns: Returns<'TSuccess,'TMessage>) : 'TMessage list =
 /// <param name="predicate">The condition at least one error message must satisfy.</param>
 /// <param name="returns">The <c>Returns</c> (result) under test.</param>
 /// <exception cref="System.Exception">When the input is a Success, or a Failure none of whose messages match.</exception>
+/// <returns>Unit when the assertion holds.</returns>
 let expectFailureMatching (predicate: 'TMessage -> bool) (returns: Returns<'TSuccess,'TMessage>) : unit =
     match returns with
     | Failure errs when List.exists predicate errs -> ()

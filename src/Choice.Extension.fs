@@ -12,6 +12,7 @@
 // 15/12/2021: General update.
 // 08/07/2026: Overall check, missing features implemented and bugs fixed.
 // 08/12/2026: Standard file header and code comments.
+// 08/12/2026: Completed the XML documentation (summary, parameters and return value).
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -141,8 +142,10 @@ module Choice =
 
     /// <summary>Obsolete alias kept for backward compatibility; use <see cref="bindChoice2Of2"/> instead.</summary>
     /// <param name="f">The function applied to a Choice2Of2 value, producing a new Choice.</param>
+    /// <param name="source">The input choice.</param>
+    /// <returns>The input unchanged when it is a Choice1Of2; otherwise the Choice produced by <paramref name="f"/>.</returns>
     [<System.Obsolete("Use Choice.bindChoice2Of2")>]
-    let inline catch (f: 't -> _) = function Choice1Of2 v -> Choice1Of2 v | Choice2Of2 e -> f e : Choice<'v,'e>
+    let inline catch (f: 't -> _) source = (match source with Choice1Of2 v -> Choice1Of2 v | Choice2Of2 e -> f e) : Choice<'v,'e>
 
     /// <summary>If the input value is a Choice1Of2 leaves it unchanged, otherwise maps the value on the Choice2Of2 and flattens the resulting nested Choice.</summary>
     /// <param name="binder">A function that takes the value of type T and transforms it into a Choice containing (potentially) a value of type U.</param>
