@@ -14,9 +14,11 @@
 // 08/12/2026: Tests for 1.3.0 and registration of the new suites.
 // 08/12/2026: Standard file header and code comments.
 // 08/12/2026: The Result duplicate tests are replaced by AutoOpen.fs.
+// 09/12/2026: Completed the XML documentation of types and modules.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
+/// <summary>Unit tests of the library.</summary>
 module Tests
 
 open Expecto
@@ -1490,6 +1492,7 @@ let optionExtensionTests =
 // Validation module tests
 // ============================================================
 
+/// <summary>Person record used by the validation tests.</summary>
 type TestPerson =
     {
         name: string
@@ -1498,6 +1501,7 @@ type TestPerson =
         tags: string list
     }
 
+/// <summary>Box record used by the validation tests.</summary>
 type TestBox =
     {
         width: float
@@ -2350,6 +2354,7 @@ let returnsRecoverTests =
 // ============================================================
 // These tests use Result's Ok/Error, which `open ROP.Validation` (ValidationState.Ok) shadows at file level;
 // re-opening FSharp.Core inside this module restores them. (In the original branch they never compiled.)
+/// <summary>Behaviour carried over from earlier versions.</summary>
 module Ported =
     open Microsoft.FSharp.Core
 
@@ -2791,8 +2796,11 @@ module Ported =
     // ============================================================
 
     // Domain types for integration tests (must be at module level in F#)
+    /// <summary>Dimensions validated by the tests.</summary>
     type Widget = { Width: float; Height: float; Depth: float }
+    /// <summary>Part validated by the tests.</summary>
     type Part   = { Mass: float; Length: float }
+    /// <summary>Vessel data validated by the tests.</summary>
     type Vessel = { Pressure: float; Temperature: float; Volume: float }
 
     /// <summary>Test suite: Integration - Complex object construction and calculation pipeline.</summary>
@@ -3162,6 +3170,7 @@ let returnsSingleValueTests =
         }
     ]
 
+/// <summary>Record with a nested record, for the child validator tests.</summary>
 type NestedBox =
     {
         inner: TestBox

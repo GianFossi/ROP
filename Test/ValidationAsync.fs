@@ -9,6 +9,7 @@
 // 08/12/2026: Start.
 // 08/12/2026: Further operations, cancellation, eachItemWithAsync.
 // 08/12/2026: Standard file header and code comments.
+// 09/12/2026: Completed the XML documentation of types and modules.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -25,6 +26,7 @@ open Expecto
 open ROP
 open ROP.Validation
 
+/// <summary>Person validated by the asynchronous tests.</summary>
 type Person = { name: string; age: int; email: string }
 
 /// <summary>Waits for a task, failing instead of hanging after 60 s.</summary>
@@ -275,9 +277,13 @@ let validationAsyncTests =
 
 // ============================================================ the remaining operations
 
+/// <summary>Single-case code wrapper.</summary>
 type Code = Code of string
+/// <summary>Preferred way of contacting a profile.</summary>
 type Contact = | Email of string | Phone of string
+/// <summary>Record with optional and union properties.</summary>
 type Profile = { nick: string option; bio: string option; code: Code; contact: Contact; age: int }
+/// <summary>Record with nested and optional records.</summary>
 type Signup = { person: Person; referrer: Person option }
 
 /// <summary>Grid of profile records covering every combination.</summary>
@@ -473,8 +479,11 @@ let validationAsyncOperationsTests =
 // Token-aware operations, eachItemWithAsync
 // ----------------------------------------------------------------------------------------------- //
 
+/// <summary>Order line.</summary>
 type Line = { sku: string; qty: int }
+/// <summary>Order with a list of lines.</summary>
 type Order = { id: int; items: Line list }
+/// <summary>Record with one optional value.</summary>
 type Maybe = { code: string option }
 
 /// <summary>Synchronous order-line validator.</summary>

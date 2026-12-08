@@ -184,7 +184,7 @@ This library follows a small number of deliberate design principles — understa
 - **It allocates.** `Returns` is a reference type, so the code inside a hot inner loop, which must not allocate per evaluation, should not use it (see [§8](#8-performance-and-zero-allocation-paths)).
 - **Warnings and errors share one type.** You cannot tell from the type alone whether a message is a warning or an error. Where it sits (`Success` or `Failure`) decides.
 - **A `Failure` may start with warnings.** Messages are chronological, so do not assume the first one is an error.
-- **Some patterns are quadratic.** Warnings are immutable lists, so re-applying `warnIf` to one accumulating value in a loop, or chaining thousands of warning `&&&`s, is quadratic. The linear alternatives are `foldSteps` and `validateAll` (see [Pitfalls](#7-pitfalls)).
+- **Messages are not free.** Since 3.0 adding a warning costs O(1), so loops that accumulate warnings are linear, but every warning is still an allocation (see [§8](#8-performance-and-zero-allocation-paths)).
 - **It is F#-first.** It works from C#, but curried functions, the operators and the computation expression are awkward to use there.
 - **There is no async support yet.** Nothing like `returnsTask { }` exists for `Task<Returns<…>>`; it is on the roadmap.
 - **It has its own ecosystem.** It is not interchangeable with FsToolkit.ErrorHandling or FSharpPlus. Conversions to and from `Result`, `Choice` and `option` exist for the boundaries.
@@ -878,8 +878,8 @@ Each pitfall below was found in real use or while testing this library.
 | # | Pitfall | What happens | Do this instead |
 | --- | --- | --- | --- |
 | 1 | No `open ROP.Returns.Operators` | `>>=`, `&&&`, `<!>` and `<*>` are not in scope, and the compiler says "this function takes too many arguments" | `open ROP.Returns.Operators` |
-| 2 | `r <- r \|> Returns.warnIf …` in a loop | **quadratic**: each call copies every warning collected so far. 20,000 steps allocate 1.6 GB | `Returns.foldSteps` with `warnIf`/`warnIfLazy` **inside** the step: 4 MB |
-| 3 | Thousands of `&&&` validators that all warn | quadratic in the number of warnings (4,000 validators allocate 257 MB) | `Returns.validateAll` (0.8 MB) |
+| 2 | `r <- r \|> Returns.warnIf …` in a loop *(before 3.0)* | quadratic: 20,000 steps allocated 1.6 GB | upgrade to 3.0, where it is linear (1.6 MB); `Returns.foldSteps` remains the clearer form when a state is threaded |
+| 3 | Thousands of `&&&` validators that all warn *(before 3.0)* | quadratic: 4,000 validators allocated 257 MB | upgrade to 3.0 (0.7 MB); `Returns.validateAll` also avoids building 4,000 nested closures |
 | 4 | `warnIf p $"Re = {re}"` / `filter p $"…"` | the string is formatted on **every** call, even when `p` is false (the common case) | `warnIfLazy`, `warnIfWith` or `filterWith` |
 | 5 | `traverseList` where fail-fast was meant, or the reverse | `traverseList` **runs every element** and accumulates; the `FailFast` variants stop | pick the variant deliberately (see §5.6) |
 | 6 | Taking `List.head` of a `Failure` as "the error" | it may be a warning raised before the failure | look for the message you need, or keep warnings and errors as different cases of your message type |
@@ -913,21 +913,21 @@ The full design note is [docs/ZERO-ALLOC.md](https://github.com/GianFossi/ROP/bl
 
 **What `Returns` costs**, in bytes allocated per call, measured with `Bench/AllocProbe`:
 
-| Scenario | v1.0.2 net8.0 | v1.0.2 net10.0 | v1.1.0+ net8.0 | v1.1.0+ net10.0 |
-| --- | ---: | ---: | ---: | ---: |
-| `Returns.ok x` | 32 B | 32 B | 32 B | 32 B |
-| `ok x >>= s >>= s >>= s`, no warnings | 560 B | 408 B | **128 B** | **128 B** |
-| `returns { let! … ×3 }`, no warnings | 448 B | 349 B | **128 B** | **128 B** |
-| `returns { let! … and! … and! … }` | 288 B | 288 B | **128 B** | **128 B** |
-| `validateAll` ×5 | 440 B | 440 B | **192 B** | **192 B** |
-| `fold`, 100 elements | 5,760 B | 5,760 B | **104 B** | **104 B** |
-| `traverseList`, 100 elements | 12,912 B | 12,912 B | **7,280 B** | **7,280 B** |
-| `Validation` DSL, valid record (7 checks) | 1,096 B | 1,096 B | **56 B** | **56 B** |
-| `warnIf` (false) vs `warnIfLazy` (false), interpolated message | 336 B | 336 B | 336 B → **32 B** | 336 B → **32 B** |
+| Scenario | v1.0.2 net8.0 | v1.0.2 net10.0 | v1.1.0–2.0 net8.0 | v1.1.0–2.0 net10.0 | v3.0 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `Returns.ok x` | 32 B | 32 B | 32 B | 32 B | 32 B |
+| `ok x >>= s >>= s >>= s`, no warnings | 560 B | 408 B | **128 B** | **128 B** | 128 B |
+| `returns { let! … ×3 }`, no warnings | 448 B | 349 B | **128 B** | **128 B** | 128 B |
+| `returns { let! … and! … and! … }` | 288 B | 288 B | **128 B** | **128 B** | 128 B |
+| `validateAll` ×5 | 440 B | 440 B | **192 B** | **192 B** | 192 B |
+| `fold`, 100 elements | 5,760 B | 5,760 B | **104 B** | **104 B** | 104 B |
+| `traverseList`, 100 elements | 12,912 B | 12,912 B | **7,280 B** | **7,280 B** | 6,456 B |
+| `Validation` DSL, valid record (7 checks) | 1,096 B | 1,096 B | **56 B** | **56 B** | 56 B |
+| `warnIf` (false) vs `warnIfLazy` (false), interpolated message | 336 B | 336 B | 336 B → **32 B** | 336 B → **32 B** | 336 → **32** B |
 
 Times improve by similar factors: for example, `fold` over 100 elements drops from 2.0 µs to 0.7 µs, and a `Validation` record from 671 ns to 112 ns. The design note has the full memory and time tables, and the list of what changed; every rewrite is checked against its previous implementation by the test suite.
 
-Since v1.1.0, a clean pipeline costs one `Success` (32 B) per step on both runtimes. That is the minimum for a reference-type union.
+The 3.0 column is the same on net8.0 and net10.0. Since v1.1.0, a clean pipeline costs one `Success` (32 B) per step on both runtimes. That is the minimum for a reference-type union.
 
 **The boundary:**
 
@@ -937,7 +937,7 @@ Since v1.1.0, a clean pipeline costs one `Success` (32 B) per step on both runti
 | Edge | once per solve / request | decode flags into `Returns.warnMany` / `Returns.fail`, then ordinary ROP upstream |
 | Warm paths | per solve | `Returns` freely; prefer `warnIfLazy`, `traverseArray*`, and `dedupeWarnings`/`summariseWarnings` before reporting |
 
-In ROP code that loops, do not re-apply `warnIf` to one accumulating value: each call copies every warning collected so far, which is quadratic. Thread the state with `Returns.foldSteps` instead (linear, chronological warnings); [docs/ZERO-ALLOC.md](https://github.com/GianFossi/ROP/blob/master/docs/ZERO-ALLOC.md) has the measurements.
+In ROP code that loops, accumulating warnings is linear since 3.0. `Returns.foldSteps` is the direct way to thread a state through the items; [docs/ZERO-ALLOC.md](https://github.com/GianFossi/ROP/blob/master/docs/ZERO-ALLOC.md) has the measurements.
 
 Combining flags with `|||` also removes duplicate warnings for free: 100 out-of-range nodes set the same bit once. The design note has a worked example of the kernel/edge split.
 
@@ -1114,7 +1114,7 @@ The test entry point composes all test lists into a single `All Tests` suite.
 
 #### Warnings and example scripts
 
-XML documentation warnings (3390) are enabled in the library, test and benchmark projects, and warnings are errors on CI (`CI=true` reproduces it locally). CI also runs every script in `examples/` with warnings as errors:
+XML documentation warnings (3390, and 3520 for a comment in a position where it is ignored) are enabled in the library, test and benchmark projects, and warnings are errors on CI (`CI=true` reproduces it locally). CI also runs every script in `examples/` with warnings as errors:
 
 ```bash
 dotnet build src/ROP.fsproj -c Debug -f net8.0      # needed by Examples.Returns.RecordPipeline.fsx

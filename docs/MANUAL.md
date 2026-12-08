@@ -130,7 +130,7 @@ let solved = Returns.traverseList node [ 1 .. 100 ]
 printfn "%A" (solved |> Returns.summariseWarnings id |> function Success (_, w) -> w | Failure _ -> [])
 ```
 
-Do not call `warnIf` repeatedly on one accumulating value in a loop: each call copies all the warnings collected so far. Use `foldSteps` (next chapter).
+In a loop that threads a state from one item to the next, use `foldSteps` (next chapter) rather than re-assigning one accumulating value.
 
 ## 4. Working with collections
 
@@ -399,6 +399,8 @@ report (area { basis with Duty = 0.0; U = -1.0 })     // two errors
 A longer version is in [`Examples.Returns.HeatExchanger.fsx`](../examples/Examples.Returns.HeatExchanger.fsx).
 
 For loops that run millions of times, do not use `Returns` inside the loop: see [Zero-allocation paths](ZERO-ALLOC.md).
+
+In code that is only warm, note that `Success` and `Failure` are patterns that build the message list: on a result returned by a function the compiler does not inline, a match allocates about 56 B. Matching the cases `Succeeded (value, warnings)` and `Failed (first, rest)` allocates nothing.
 
 ## 9. Name conflicts with FSharp.Core 8 and later
 

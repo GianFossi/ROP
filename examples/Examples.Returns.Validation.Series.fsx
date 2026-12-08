@@ -11,6 +11,7 @@
 // 08/07/2026: Script errors resolved.
 // 08/12/2026: Standard file header and code comments.
 // 08/12/2026: Moved to examples/, library folder renamed to src/.
+// 09/12/2026: Completed the XML documentation of types and modules.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -31,6 +32,7 @@ open Returns.Operators
 // ------------------------------------------------------------------------------------------------------ //
 
 // Input record to be validated.
+/// <summary>Request validated step by step.</summary>
 type Request = {name:string; email:string}
 
 // ------------------------------------------------------------------------------------------------------ //

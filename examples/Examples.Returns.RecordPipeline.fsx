@@ -12,6 +12,7 @@
 // 08/12/2026: Standard file header and code comments.
 // 08/12/2026: Renamed from Script5.fsx according to its content.
 // 08/12/2026: Moved to examples/, library folder renamed to src/.
+// 09/12/2026: Completed the XML documentation of types and modules.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -38,6 +39,7 @@ open Returns.Operators
 
 // ------------------------------------------------------------------------------------------------------ //
 
+/// <summary>Messages produced by the pipeline.</summary>
 type MyMessages =
 |   RecordNotAccepted
 |   RecordNameIsNull
@@ -49,6 +51,7 @@ type MyMessages =
 // ------------------------------------------------------------------------------------------------------ //
 
 // Define the Input Record.
+/// <summary>Record processed by the pipeline.</summary>
 type Input = {Name: string; Surname: string } 
 
 // Define the Input Record.

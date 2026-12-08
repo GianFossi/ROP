@@ -22,9 +22,9 @@
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
-/// <summary>
-/// Contains error propagation functions and a computation expression builder for Railway-Oriented-Programming (ROP).
-/// </summary>
+// <summary>
+// Contains error propagation functions and a computation expression builder for Railway-Oriented-Programming (ROP).
+// </summary>
 namespace ROP
 
 // ****************************************************************************************************** //
@@ -522,11 +522,6 @@ module Validation =
 
     // Collection validators
 
-    /// <summary>
-    /// Validator that succeeds only if the sequence (this also applies to strings) is neither <c>null</c> nor empty.
-    /// </summary>
-    /// <param name="propertyName">The name/path of the property being validated (supplied by the CE plumbing).</param>
-    /// <param name="value">The sequence to check.</param>
     // Length/emptiness of a sequence, reading string.Length directly: Seq.length/Seq.isEmpty have fast paths
     // for arrays, lists and ICollection, but walk a string char by char through a heap-allocated enumerator.
     /// <summary>Counts the items of a sequence using O(1) counts where available.</summary>

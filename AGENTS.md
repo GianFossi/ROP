@@ -33,7 +33,7 @@ The library and test project multi-target `net8.0` (LTS) and `net10.0`, so comma
 
 **Allocation gate:** `.github/workflows/benchmarks.yml` compares allocations with `Bench/allocations-<tfm>.json` via `Bench/CheckAllocations.fsx`. After an intended change, run the benchmarks with `--exporters json` and then the script with `--update`.
 
-**Warnings:** XML documentation warnings (3390) are enabled in the library, test and benchmark projects and are errors on CI. CI also runs every `.fsx` with `dotnet fsi --warnon:3390 --warnaserror+`.
+**Warnings:** XML documentation warnings (3390, and 3520 for ignored comments) are enabled in the library, test and benchmark projects and are errors on CI. CI also runs every `.fsx` with `dotnet fsi --warnon:3390 --warnon:3520 --warnaserror+`.
 
 **Automatic opening:** the `Result`/`Choice`/`Option` modules are in `ROP.Extensions`, which `src/AutoOpen.fs` opens in referencing projects, so do not add there a name FSharp.Core already has. An intended API removal needs `src/CompatibilitySuppressions.xml` (`dotnet pack -p:ApiCompatGenerateSuppressionFile=true`); delete it once the baseline includes the removal.
 
@@ -60,7 +60,7 @@ An F# library (multi-targets .NET 8 LTS and .NET 10) implementing Railway-Orient
   - *Sequential* (short-circuit on first failure): `>>=` (bind), `>=>` / `<=<` (Kleisli)
   - *Applicative*: `<!>` (map), `<*>` (apply)
   - *Parallel* (accumulate all failures): `&&&`, `validateAll`
-  - *Collection*: `traverseList`/`traverseArray` (accumulate all failures), `traverseListFailFast`/`traverseArrayFailFast` (stop at the first), `sequenceList`, `partition`, `fold`, `foldSteps` (state threaded through items, linear — use it instead of re-applying `warnIf` to one accumulating value, which is quadratic)
+  - *Collection*: `traverseList`/`traverseArray` (accumulate all failures), `traverseListFailFast`/`traverseArrayFailFast` (stop at the first), `sequenceList`, `partition`, `fold`, `foldSteps` (state threaded through items, the direct form for a marching calculation)
   - *Warnings/context*: `warnIfLazy`, `warnIfWith`, `dedupeWarnings`, `summariseWarnings`, `withContextBy`
   - *Post-conditions/recovery*: `filter`, `filterWith`, `recover`
 

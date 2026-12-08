@@ -38,9 +38,9 @@
     <PackageReference Include="FSharp.Core" Version="10.0.100" />
   </ItemGroup>
 
-  <!-- 3390: invalid or incomplete XML documentation. Warnings are errors on CI. -->
+  <!-- 3390: invalid or incomplete XML documentation; 3520: XML comment in a position where it is ignored. Warnings are errors on CI. -->
   <PropertyGroup>
-    <WarnOn>3390;$(WarnOn)</WarnOn>
+    <WarnOn>3390;3520;$(WarnOn)</WarnOn>
     <TreatWarningsAsErrors Condition="'$(GITHUB_ACTIONS)' == 'true' Or '$(CI)' == 'true'">true</TreatWarningsAsErrors>
   </PropertyGroup>
 

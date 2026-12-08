@@ -11,6 +11,7 @@
 // 08/07/2026: Script errors resolved.
 // 08/12/2026: Standard file header and code comments.
 // 08/12/2026: Moved to examples/, library folder renamed to src/.
+// 09/12/2026: Completed the XML documentation of types and modules.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -30,6 +31,7 @@ open Returns.Operators
 
 // ------------------------------------------------------------------------------------------------------ //
 
+/// <summary>Checks on text fields.</summary>
 module CheckStrings =
 
     /// Possible type of errors.
@@ -49,6 +51,7 @@ module CheckStrings =
         then Returns.fail IsTooLong
         else Returns.ok x
 
+/// <summary>Checks on numeric fields.</summary>
 module CheckNumbers = 
 
     /// Possible type of errors.
@@ -77,8 +80,10 @@ module CheckNumbers =
 
 // 1) Name should be a NON empty string.
 // 2) Quantity should be an integer > 0.
+/// <summary>Ingredient of a recipe.</summary>
 type Ingredient = {Name: string; Quantity: double; UMeasure: string }
 
+/// <summary>Validation of an ingredient.</summary>
 module Ingredient = 
 
     /// Possible type of errors for Ingredients.

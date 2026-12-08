@@ -1,6 +1,6 @@
 # Zero-allocation paths and `Returns`
 
-**Decision (v1.1.0, still valid in v1.3.0):** there is no `[<Struct>]` variant of `Returns`. Code that must not allocate per evaluation does not use ROP. It uses plain struct values and a bit-flag diagnostics set, and converts to `Returns` **once**, at a documented boundary. This note explains why, and where that boundary sits.
+**Decision (v1.1.0, still valid in v3.0):** there is no `[<Struct>]` variant of `Returns`. Code that must not allocate per evaluation does not use ROP. It uses plain struct values and a bit-flag diagnostics set, and converts to `Returns` **once**, at a documented boundary. This note explains why, and where that boundary sits.
 
 ## What `Returns` actually costs
 
@@ -8,33 +8,35 @@ Measured with [`Bench/AllocProbe`](../Bench/AllocProbe/Program.fs): bytes alloca
 
 The v1.1.0 byte figures below were **measured again on v1.3.0** (December 2026, .NET SDK 10.0.201, net8.0 and net10.0) and are unchanged. The time table has not been replaced: single-run timings vary too much between machines and runs to compare.
 
+The v3.0 column (December 2026) is the same on both runtimes. It reads results by case (`Succeeded`/`Failed`): matching `Success`/`Failure` on a result the compiler cannot see into adds about 56 B per match.
+
 For statistically sound timings use the BenchmarkDotNet suite, [`Bench/Benchmarks`](../Bench/Benchmarks/Program.fs).
 
 ### Memory, bytes per call
 
-| Scenario | v1.0.2 net8.0 | v1.0.2 net10.0 | v1.1.0–1.3.0 net8.0 | v1.1.0–1.3.0 net10.0 |
-| --- | ---: | ---: | ---: | ---: |
-| Plain `float` arithmetic (baseline) | 0 | 0 | 0 | 0 |
-| `Returns.ok x` | 32 | 32 | 32 | 32 |
-| `ok x >>= s >>= s >>= s`, no warnings | 560 | 408 | **128** | **128** |
-| `returns { let! … ×3 }`, no warnings | 448 | 349 | **128** | **128** |
-| `returns { let! … and! … and! … }`, no warnings | 288 | 288 | **128** | **128** |
-| 3 steps, each adding one warning | 816 | 662 | **448** | **448** |
-| `Returns.map` | 96 | 96 | **64** | **64** |
-| `Returns.map2` | 184 | 184 | **96** | **96** |
-| `f <!> a <*> b <*> c` | 280 | 280 | **248** | **248** |
-| `&&&` ×5, no warnings | 288 | 288 | **160** | **160** |
-| `validateAll` ×5, no warnings | 440 | 440 | **192** | **192** |
-| `warnIf` (false) with an interpolated message | 336 | 336 | 336 | 336 |
-| `warnIfLazy` (false), same message | n/a | n/a | **32** | **32** |
-| `mapWarnings` on a Success with no warnings | 64 | 64 | **32** | **32** |
-| `traverseList`, 100 elements | 12,912 | 12,912 | **7,280** | **7,280** |
-| `sequenceList`, 100 elements | 9,688 | 9,688 | **4,056** | **4,056** |
-| `traverseArray`, 100 elements | n/a | n/a | 4,080 | 4,080 |
-| `fold`, 100 elements | 5,760 | 5,760 | **104** | **104** |
-| `Validation` DSL, 4 properties / 7 checks, valid record | 1,096 | 1,096 | **56** | **56** |
-| *Prototype* struct variant, 3 binds, no warnings | 0 | 0 | 0 | 0 |
-| *Prototype* struct variant, one warning | 64 | 64 | 64 | 64 |
+| Scenario | v1.0.2 net8.0 | v1.0.2 net10.0 | v1.1.0–2.0 net8.0 | v1.1.0–2.0 net10.0 | v3.0 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Plain `float` arithmetic (baseline) | 0 | 0 | 0 | 0 | 0 |
+| `Returns.ok x` | 32 | 32 | 32 | 32 | 32 |
+| `ok x >>= s >>= s >>= s`, no warnings | 560 | 408 | **128** | **128** | 128 |
+| `returns { let! … ×3 }`, no warnings | 448 | 349 | **128** | **128** | 128 |
+| `returns { let! … and! … and! … }`, no warnings | 288 | 288 | **128** | **128** | 128 |
+| 3 steps, each adding one warning | 816 | 662 | **448** | **448** | 464 |
+| `Returns.map` | 96 | 96 | **64** | **64** | 64 |
+| `Returns.map2` | 184 | 184 | **96** | **96** | 96 |
+| `f <!> a <*> b <*> c` | 280 | 280 | **248** | **248** | 248 |
+| `&&&` ×5, no warnings | 288 | 288 | **160** | **160** | 160 |
+| `validateAll` ×5, no warnings | 440 | 440 | **192** | **192** | 192 |
+| `warnIf` (false) with an interpolated message | 336 | 336 | 336 | 336 | 336 |
+| `warnIfLazy` (false), same message | n/a | n/a | **32** | **32** | 32 |
+| `mapWarnings` on a Success with no warnings | 64 | 64 | **32** | **32** | 32 |
+| `traverseList`, 100 elements | 12,912 | 12,912 | **7,280** | **7,280** | 6,456 |
+| `sequenceList`, 100 elements | 9,688 | 9,688 | **4,056** | **4,056** | 3,232 |
+| `traverseArray`, 100 elements | n/a | n/a | 4,080 | 4,080 | 4,080 |
+| `fold`, 100 elements | 5,760 | 5,760 | **104** | **104** | 104 |
+| `Validation` DSL, 4 properties / 7 checks, valid record | 1,096 | 1,096 | **56** | **56** | 56 |
+| *Prototype* struct variant, 3 binds, no warnings | 0 | 0 | 0 | 0 | 0 |
+| *Prototype* struct variant, one warning | 64 | 64 | 64 | 64 | 64 |
 
 ### Time, ns per call (net8.0; net10.0 is within noise of these)
 
@@ -68,25 +70,19 @@ Every rewrite below keeps the semantics exactly: same values, same warnings and 
   - `isEqualTo`, `isNotEqualTo`, `isGreaterThan(OrEqualTo)` and `isLessThan(OrEqualTo)` are `inline`, so comparisons are specialized to the property type instead of boxing both operands.
   - `hasLengthOf`, `hasMinLengthOf`, `hasMaxLengthOf`, `isNotEmpty` and `isEmpty` read `string.Length` instead of enumerating the string character by character.
 
-**Quadratic patterns to avoid.** Warnings are immutable lists, so appending to the end of one copies it.
-- **`warnIf` on the same accumulating value.** Each call costs O(warnings already present).
-- **Long `&&&` chains where every validator warns.** They grow the same way: 1,000 / 2,000 / 4,000 validators allocate 16 / 64 / 257 MB.
+**Accumulating warnings in a loop.** Up to version 2.0 warnings were lists, and appending to one copied it: re-applying `warnIf` to one value, or chaining thousands of warning `&&&`s, was quadratic. Since 3.0 messages are a `Messages<'M>` collection that appends in constant time (net10.0, measured with `dotnet fsi --optimize+`):
 
-`warnIf` itself cannot be made cheaper without changing the type: `Returns` holds an ordinary F# list, and there is nowhere to keep a hidden accumulator. What helps is restructuring the loop. Below, a marching calculation threads a state through the nodes, with a warning at every other node (net10.0 Release):
+| Pattern | 2.0 | 3.0 |
+| --- | --- | --- |
+| `r <- r \|> Returns.map step \|> Returns.warnIf …`, 20,000 steps | 427 ms · 1,606 MB | 4 ms · 1.6 MB |
+| the same, 1,000,000 steps | impractical (~4 TB) | 27 ms · 80 MB |
+| chain of 4,000 warning `&&&` validators | 257 MB | 0.7 MB |
 
-| Strategy | 20,000 steps | 1,000,000 steps | Warning order |
-| --- | --- | --- | --- |
-| `r <- r \|> Returns.map step \|> Returns.warnIf …` (the trap) | 427 ms · 1,606 MB | impractical (~4 TB) | chronological |
-| `warnIf` inside the step of a `>>=` chain | 2.2 ms · 6.0 MB | 189 ms · 311 MB | newest first |
-| `for` loop in `returns { }`, state in a ref cell | 6.1 ms · 7.1 MB | 258 ms · 303 MB | chronological |
-| **`Returns.foldSteps`** | 4.0 ms · 5.7 MB | 179 ms · 295 MB | chronological |
-| **`Returns.foldSteps` + `warnIfLazy`** | **1.5 ms · 4.0 MB** | **115 ms · 204 MB** | chronological |
-
-`Returns.foldSteps step initial items` (added in 1.2.0) is a monadic fold. It threads the state through the items, adds each warning once, keeps chronological order, and stops at the first failing step. Without a state to thread, `traverseList`/`traverseArray` and `validateAll` are linear too; `validateAll` with 4,000 warning validators allocates 0.8 MB, where the equivalent `&&&` chain allocates 257 MB. The linearity guards in `Test/Performance.fs` check all of these.
+`Returns.foldSteps step initial items` (added in 1.2.0) is a monadic fold. It threads the state through the items, keeps chronological order, and stops at the first failing step. Without a state to thread, use `traverseList`/`traverseArray` or `validateAll`. The linearity guards in `Test/Performance.fs` check these.
 
 **Stack safety.** `traverseList`, `traverseListFailFast`, `traverseArray`, `sequenceList`, `fold`, `partition`, `validateAll`, a 1M-step `>>=` chain, a 1M-iteration `for` loop in `returns { }`, and `eachItemWith` over 1M items all complete without deep recursion. The load tests cover several of these.
 
-What remains is inherent. Each step's own `Success` costs 32 B. The partial-application closures of `f <!> a <*> b <*> c` are built into curried applicative style; use `map3` or `and!` when that matters. Warnings are lists. None of this can be removed without a different type, and the next section explains why that isn't worth it.
+What remains is inherent. Each step's own `Success` costs 32 B. The partial-application closures of `f <!> a <*> b <*> c` are built into curried applicative style; use `map3` or `and!` when that matters. Every warning is an allocation. None of this can be removed without a different type, and the next section explains why that isn't worth it.
 
 ## Keeping the figures honest
 
@@ -107,7 +103,7 @@ Two ways of reducing the allocations of `traverseList` when items carry warnings
 | One array slot per item | 1,367 KB, 638 µs | 484 KB (worse) |
 | Growable buffer (`ResizeArray`) | 1,545 KB, 1,787 µs (much slower) | 422 KB |
 
-Neither improved one case without hurting another, so the code was left as it is. `bind` and `&&&` already return their input unchanged when there is nothing to append. A real gain needs a different message collection, planned for 2.0.
+Neither improved one case without hurting another, so the code was left as it is. `bind` and `&&&` already return their input unchanged when there is nothing to append. Version 3.0 got the gain another way: messages are a `Messages<'M>` collection, and the loops build their lists in order with FSharp.Core's `ListCollector`, with no reversed copy. On the same 10,000 items `traverseList` allocates 1,250 KB with warnings and 344 KB with 10% failures, and is faster in both cases.
 
 ## Asynchronous and parallel code (v1.3.0)
 

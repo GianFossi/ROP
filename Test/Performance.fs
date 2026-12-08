@@ -9,6 +9,7 @@
 // 23/09/2026: Start.
 // 23/09/2026: foldSteps scenarios.
 // 08/12/2026: Standard file header and code comments.
+// 09/12/2026: Completed the XML documentation of types and modules.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -62,7 +63,9 @@ type PerfReport =
       Milliseconds: float
       BytesAllocated: int64
       Gen0Collections: int }
+    /// <summary>Bytes allocated per processed item.</summary>
     member r.BytesPerItem = float r.BytesAllocated / float r.Items
+    /// <summary>Elapsed nanoseconds per processed item.</summary>
     member r.NanosecondsPerItem = r.Milliseconds * 1e6 / float r.Items
 
 /// <summary>Reads a number from an environment variable.</summary>
@@ -140,12 +143,14 @@ let linearityTest name (n: int) (maxGrowth: float) (prepare: int -> 'I) (workloa
 // Scenario 1: marching solver (validation, sequential chain, lazy warnings, post-condition, context)
 // ============================================================
 
+/// <summary>Warning raised by the node calculation.</summary>
 type NodeMsg =
     | NonPositive of field: string * node: int
     | Extrapolated of correlation: string * node: int
     | WallTooHot of node: int * temperature: float
     | AtNode of node: int * inner: NodeMsg
 
+/// <summary>Input of one calculation node.</summary>
 [<Struct>]
 type NodeInput = { Node: int; Re: float; Pr: float; TBulk: float }
 
@@ -199,6 +204,7 @@ let private marchNodes count defectEvery =
 // Scenario 2: batch record validation with the Validation DSL
 // ============================================================
 
+/// <summary>Record validated by the load test.</summary>
 type Equipment = { Tag: string; DesignPressure: float; DesignTemperature: int; Material: string; Notes: string }
 
 /// <summary>Validator of the equipment records.</summary>

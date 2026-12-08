@@ -7,9 +7,11 @@
 // REVISIONS:
 //
 // 08/12/2026: Start.
+// 09/12/2026: Completed the XML documentation of types and modules.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
+/// <summary>Tests of the Result, Option and Choice extension functions.</summary>
 module ExtensionsTests
 
 open Expecto

@@ -7,6 +7,7 @@
 // REVISIONS:
 //
 // 08/12/2026: Start.
+// 09/12/2026: Completed the XML documentation of types and modules.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 // Usage (after `dotnet build src/ROP.fsproj -c Debug -f net8.0`):
@@ -44,15 +45,20 @@ let private run (library: string) (code: string) =
     finally
         File.Delete file
 
+/// <summary>Path of the Debug build of the library.</summary>
 let private library = Path.GetFullPath(Path.Combine(__SOURCE_DIRECTORY__, "..", "src", "bin", "Debug", "net8.0", "ROP.dll"))
+/// <summary>Path of the user manual.</summary>
 let private manual = Path.Combine(__SOURCE_DIRECTORY__, "MANUAL.md")
+/// <summary>Whether to print the output of every block.</summary>
 let private show = fsi.CommandLineArgs |> Array.contains "--show"
 
 if not (File.Exists library) then
     eprintfn "Build the library first: %s is missing" library
     exit 2
 
+/// <summary>The F# blocks of the manual.</summary>
 let private codes = blocks (File.ReadAllText manual)
+/// <summary>Number of blocks that failed.</summary>
 let mutable private failures = 0
 
 for index, code in List.indexed codes do

@@ -9,6 +9,8 @@
 // 23/09/2026: Start.
 // 23/09/2026: Hot-path scenarios.
 // 08/12/2026: Standard file header and code comments.
+// 09/12/2026: Completed the XML documentation of types and modules.
+// 09/12/2026: Reads results by case (Succeeded/Failed), so that the probe does not add the pattern cost.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -24,10 +26,12 @@ open ROP.Returns.Operators
 open ROP.Validation
 
 // Struct prototype: the cheapest honest struct form (warnings still a list).
+/// <summary>Struct prototype of a result type, measured against Returns.</summary>
 [<Struct>]
 type VReturns<'T,'M> =
     | VSuccess of value:'T * warnings:'M list
     | VFailure of errors:'M list
+/// <summary>Functions of the struct prototype.</summary>
 module V =
     let inline ok x = VSuccess (x, [])
     let inline bind ([<InlineIfLambda>] f: 'a -> VReturns<'b,'m>) (r: VReturns<'a,'m>) =
@@ -36,8 +40,10 @@ module V =
         | VSuccess (x, ws) -> (match f x with VSuccess (y, ws2) -> VSuccess (y, ws @ ws2) | VFailure e -> VFailure (ws @ e))
         | VFailure e -> VFailure e
 
+/// <summary>Warning message used by the probe.</summary>
 type Msg = Extrapolated of string * string
 
+/// <summary>Record validated by the Validation DSL scenario.</summary>
 type Person = { Name: string; Age: int; Height: float; Email: string }
 
 /// <summary>Scenario-name fragment given on the command line.</summary>
@@ -64,7 +70,7 @@ let inline measure name n ([<InlineIfLambda>] f: int -> float) =
 /// <summary>Extracts the value, 0 on Failure, to keep the work observable.</summary>
 /// <param name="r">The result.</param>
 /// <returns>The value.</returns>
-let inline valueOf r = match r with Success (v, _) -> v | Failure _ -> 0.0
+let inline valueOf r = match r with Succeeded (v, _) -> v | Failed _ -> 0.0
 
 /// <summary>Clean step.</summary>
 /// <param name="x">Input.</param>
@@ -153,12 +159,12 @@ let main argv =
     measure "mapWarnings on a clean Success" N (fun i -> valueOf (Returns.ok (float i) |> Returns.mapWarnings id : Returns<float,string>))
     measure "failOnWarnings on a clean Success" N (fun i -> valueOf (Returns.ok (float i) |> Returns.failOnWarnings : Returns<float,string>))
     let M = 100_000
-    measure "traverseList 100 elements (clean)" M (fun i -> match Returns.traverseList (fun x -> Returns.ok (x + float i) : Returns<float,string>) hundred with Success (l, _) -> l.Head | _ -> 0.0)
-    measure "traverseArray 100 elements (clean)" M (fun i -> match Returns.traverseArray (fun x -> Returns.ok (x + float i) : Returns<float,string>) hundredArr with Success (a, _) -> a.[0] | _ -> 0.0)
-    measure "sequenceList 100 elements (clean)" M (fun _ -> match Returns.sequenceList hundredReturns with Success (l, _) -> l.Head | _ -> 0.0)
+    measure "traverseList 100 elements (clean)" M (fun i -> match Returns.traverseList (fun x -> Returns.ok (x + float i) : Returns<float,string>) hundred with Succeeded (l, _) -> l.Head | _ -> 0.0)
+    measure "traverseArray 100 elements (clean)" M (fun i -> match Returns.traverseArray (fun x -> Returns.ok (x + float i) : Returns<float,string>) hundredArr with Succeeded (a, _) -> a.[0] | _ -> 0.0)
+    measure "sequenceList 100 elements (clean)" M (fun _ -> match Returns.sequenceList hundredReturns with Succeeded (l, _) -> l.Head | _ -> 0.0)
     measure "fold 100 elements (clean)" M (fun i -> valueOf (Returns.fold (+) (Returns.ok (float i)) hundredReturns))
     measure "Validation DSL: 4 properties, 7 checks (valid record)" N (fun i ->
-        match validatePerson people.[i % 1024] with Ok -> 1.0 | Errors _ -> 0.0)
+        match validatePerson people.[i % 1024] with Succeeded _ -> 1.0 | Failed _ -> 0.0)
     measure "struct VReturns: ok |> bind s |> bind s |> bind s (clean)" N (fun i -> match V.ok (float i) |> V.bind vstep |> V.bind vstep |> V.bind vstep with VSuccess (v,_) -> v | _ -> 0.0)
     measure "struct VReturns: 1 warning" N (fun i -> match vstepw (float i) with VSuccess (v,_) -> v | _ -> 0.0)
     0

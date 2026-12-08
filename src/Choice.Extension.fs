@@ -17,9 +17,9 @@
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
-/// <summary>
-/// Contains error propagation functions and a computation expression builder for Railway-Oriented-Programming (ROP).
-/// </summary>
+// <summary>
+// Contains error propagation functions and a computation expression builder for Railway-Oriented-Programming (ROP).
+// </summary>
 namespace ROP.Extensions
 
 /// <summary>

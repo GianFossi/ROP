@@ -13,6 +13,7 @@
 // 08/12/2026: Fixed the Check module path and the inverted dimension checks.
 // 08/12/2026: Renamed from Script7.fsx according to its content.
 // 08/12/2026: Moved to examples/, library folder renamed to src/.
+// 09/12/2026: Completed the XML documentation of types and modules.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -28,14 +29,19 @@ open System.Linq.Expressions
 
 // ------------------------------------------------------------------------------------------------------ //
 
+/// <summary>Hollow cylinder: inside diameter, outside diameter and length.</summary>
 type Cylinder ( id: double, od: double, l: double ) =
     
+    /// <summary>Inside diameter.</summary>
     member this.id=id
+    /// <summary>Outside diameter.</summary>
     member this.od=od
+    /// <summary>Length.</summary>
     member this.l=l
 
 // ------------------------------------------------------------------------------------------------------ //
 
+/// <summary>Reasons why a cylinder geometry is rejected.</summary>
 type CylinderError = IsNegative of string*double | InvalidDiameters of double*double 
 
 // ------------------------------------------------------------------------------------------------------ //

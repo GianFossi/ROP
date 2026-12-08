@@ -54,15 +54,15 @@ jobs:
           dotnet build src/ROP.fsproj --configuration Debug --framework net8.0
           for script in examples/*.fsx; do
             echo "== $script"
-            dotnet fsi --warnon:3390 --warnaserror+ "$script" > /tmp/script.log 2>&1 || { cat /tmp/script.log; exit 1; }
+            dotnet fsi --warnon:3390 --warnon:3520 --warnaserror+ "$script" > /tmp/script.log 2>&1 || { cat /tmp/script.log; exit 1; }
           done
           # Without arguments the allocation check prints its usage and exits with 2; a compilation error exits with 1.
           code=0
-          dotnet fsi --warnon:3390 --warnaserror+ Bench/CheckAllocations.fsx || code=$?
+          dotnet fsi --warnon:3390 --warnon:3520 --warnaserror+ Bench/CheckAllocations.fsx || code=$?
           test "$code" -eq 2
           # Every F# block of the user manual must run (uses the Debug build above).
-          dotnet fsi --warnon:3390 --warnaserror+ docs/CheckManual.fsx
-          dotnet fsi --warnon:3390 --warnaserror+ docs/GenerateReference.fsx --check
+          dotnet fsi --warnon:3390 --warnon:3520 --warnaserror+ docs/CheckManual.fsx
+          dotnet fsi --warnon:3390 --warnon:3520 --warnaserror+ docs/GenerateReference.fsx --check
 
       - name: Run tests (net8.0)
         run: dotnet run --project Test/Test.fsproj --configuration Release --framework net8.0

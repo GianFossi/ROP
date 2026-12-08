@@ -8,6 +8,7 @@
 //
 // 08/12/2026: Start.
 // 08/12/2026: Standard file header and code comments.
+// 09/12/2026: Completed the XML documentation of types and modules.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -20,6 +21,7 @@ open Expecto
 open FsCheck
 open ROP
 
+/// <summary>The Returns type exercised by the properties.</summary>
 type R = Returns<int, string>
 
 /// Generator of Returns values of every shape.
@@ -35,7 +37,9 @@ let private genReturns : Gen<R> =
               return Failure (if List.isEmpty es then [ "e" ] else es) }
     ]
 
+/// <summary>FsCheck generators.</summary>
 type Generators =
+    /// <summary>Arbitrary Returns values.</summary>
     static member Returns () : Arbitrary<R> = Arb.fromGen genReturns
 
 /// <summary>FsCheck configuration: custom generator, 300 cases.</summary>

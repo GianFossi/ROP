@@ -22,9 +22,9 @@
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
-/// <summary>
-/// Contains error propagation functions and a computation expression builder for Railway-Oriented-Programming (ROP).
-/// </summary>
+// <summary>
+// Contains error propagation functions and a computation expression builder for Railway-Oriented-Programming (ROP).
+// </summary>
 namespace ROP.Extensions
 
 open System
@@ -511,18 +511,18 @@ module Result =
 
     // -------------------------------------------------------------------------------------- //
 
-    /// <summary>
-    //// ********************
-    //// **   VALIDATE   ***
-    //// ********************
-    /// </summary>
+    // <summary>
+    // ********************
+    // **   VALIDATE   ***
+    // ********************
+    // </summary>
 
-    /// <summary>
-    ///// Merge two <c>Result</c> container, in accordance with the following criteria:
-    ///// If both the two inputs are in a Ok status, propagate the first Ok status only.
-    ///// If both the two inputs are in a Error status, returns the forst Error status only.
-    ///// Otherwise propagate the Ok status of any of the two inputs.
-    /// </summary>
+    // <summary>
+    //// Merge two <c>Result</c> container, in accordance with the following criteria:
+    //// If both the two inputs are in a Ok status, propagate the first Ok status only.
+    //// If both the two inputs are in a Error status, returns the forst Error status only.
+    //// Otherwise propagate the Ok status of any of the two inputs.
+    // </summary>
     //let inline validate (source1: Result<'T,'Error list>) (source2: Result<'T,'Error list>) : Result<'T,'Error list>=
     //    // define the behaviour
     //    let addSuccess x1 x2 = x1
@@ -971,23 +971,23 @@ module Result =
 
         // -------------------------------------------------------------------------------------- //
 
-        /// <summary>
-        /// Compose two given (SWITCH) functions in parallel with an AND logic
-        /// (bind switchFunction1 + bind switchFunction2).
-        ///
-        /// The behavior of the composition shall be specified by two other additional functions:
-        /// By the "addSuccess" function in case of Success of "successFunction1 returns" and "successFunction2 returns".
-        /// By the "addFailure" function in case of Failure of "successFunction1 returns" and "successFunction2 returns".
-        ///
-        /// The given (SHWITCH) functions must return a <c>Returns</c> (result) container.
-        ///
-        /// Note: useful for composing <c>Returns</c> (result) container in parallel.
-        /// Note: this composition may accumulate errors, if this behavior is implemented in the "addFailure" function.
-        /// Note: the infix operator version is: "&amp;&amp;&amp;".
-        /// Note: this is the infix operator version of "Results.plus".
-        /// Currently commented out: Result has no "plus" combinator defined in this module (unlike Returns.plus),
-        /// so the parallel "&amp;&amp;&amp;" operator is not available here.
-        /// </summary>
+        // <summary>
+        // Compose two given (SWITCH) functions in parallel with an AND logic
+        // (bind switchFunction1 + bind switchFunction2).
+        //
+        // The behavior of the composition shall be specified by two other additional functions:
+        // By the "addSuccess" function in case of Success of "successFunction1 returns" and "successFunction2 returns".
+        // By the "addFailure" function in case of Failure of "successFunction1 returns" and "successFunction2 returns".
+        //
+        // The given (SHWITCH) functions must return a <c>Returns</c> (result) container.
+        //
+        // Note: useful for composing <c>Returns</c> (result) container in parallel.
+        // Note: this composition may accumulate errors, if this behavior is implemented in the "addFailure" function.
+        // Note: the infix operator version is: "&amp;&amp;&amp;".
+        // Note: this is the infix operator version of "Results.plus".
+        // Currently commented out: Result has no "plus" combinator defined in this module (unlike Returns.plus),
+        // so the parallel "&amp;&amp;&amp;" operator is not available here.
+        // </summary>
         //let inline (&&&) switchFunction1 switchFunction2 =
         //    let addSuccess s1 _ = s1
         //    let addFailure errs1 errs2 = errs1 @ errs2  // concatenate error messages.

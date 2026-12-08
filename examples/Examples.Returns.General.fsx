@@ -11,6 +11,7 @@
 // 08/07/2026: Script errors resolved.
 // 08/12/2026: Standard file header and code comments.
 // 08/12/2026: Moved to examples/, library folder renamed to src/.
+// 09/12/2026: Completed the XML documentation of types and modules.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -77,6 +78,7 @@ Returns.ok<double,string> 5.0 // Success (5.0, [])
 
 // ------------------------------------------------------------------------------------------------------ //
 
+/// <summary>Messages produced by the example.</summary>
 type Messages =
 | IsNegativeValue
 | AbsoluteValueExceed of int

@@ -2,9 +2,9 @@
   <PropertyGroup><OutputType>Exe</OutputType><TargetFrameworks>net8.0;net10.0</TargetFrameworks><Optimize>true</Optimize><ServerGarbageCollection>false</ServerGarbageCollection><TieredPGO>false</TieredPGO></PropertyGroup>
   <ItemGroup><Compile Include="Program.fs" /></ItemGroup>
   <ItemGroup><ProjectReference Include="../../src/ROP.fsproj" /></ItemGroup>
-  <!-- 3390: invalid or incomplete XML documentation. Warnings are errors on CI. -->
+  <!-- 3390: invalid or incomplete XML documentation; 3520: XML comment in a position where it is ignored. Warnings are errors on CI. -->
   <PropertyGroup>
-    <WarnOn>3390;$(WarnOn)</WarnOn>
+    <WarnOn>3390;3520;$(WarnOn)</WarnOn>
     <TreatWarningsAsErrors Condition="'$(GITHUB_ACTIONS)' == 'true' Or '$(CI)' == 'true'">true</TreatWarningsAsErrors>
   </PropertyGroup>
 

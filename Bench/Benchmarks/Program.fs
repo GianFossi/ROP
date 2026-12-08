@@ -8,6 +8,7 @@
 //
 // 08/12/2026: Start.
 // 08/12/2026: Standard file header and code comments.
+// 09/12/2026: Completed the XML documentation of types and modules.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -40,6 +41,7 @@ let private stepFail (x: int) : Returns<int,string> = if x % 10 = 0 then Returns
 /// <returns>The value or a Failure.</returns>
 let private check (limit: int) (x: int) : Returns<int,string> = if x < limit then Returns.ok x else Returns.fail "too big"
 
+/// <summary>Cost of composing results: bind, computation expression and applicative forms.</summary>
 [<MemoryDiagnoser>]
 type Pipeline() =
     /// <summary>Five binds without warnings.</summary>
@@ -68,11 +70,13 @@ type Pipeline() =
     member _.five_parallel_checks () =
         (check 10 &&& check 20 &&& check 30 &&& check 40 &&& check 50) 5
 
+/// <summary>Cost of traversing collections with a switch function.</summary>
 [<MemoryDiagnoser>]
 type Traversals() =
     let mutable items : int list = []
     let mutable arr : int array = [||]
 
+    /// <summary>Number of items in the collection.</summary>
     [<Params(100, 10_000)>]
     member val Size = 0 with get, set
 
@@ -102,6 +106,7 @@ type Traversals() =
     [<Benchmark(Description = "traverseList (warnings)")>]
     member _.traverseList_warnings () = Returns.traverseList stepWarn items
 
+/// <summary>Cost of collecting and post-processing warnings.</summary>
 [<MemoryDiagnoser>]
 type Warnings() =
     let items = List.init 1_000 id

@@ -23,9 +23,9 @@
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
-/// <summary>
-/// Contains error propagation functions and a computation expression builder for Railway-Oriented-Programming (ROP).
-/// </summary>
+// <summary>
+// Contains error propagation functions and a computation expression builder for Railway-Oriented-Programming (ROP).
+// </summary>
 namespace ROP
 
 // ****************************************************************************************************** //
@@ -198,13 +198,10 @@ module Returns =
     /// <param name="returns">The input <c>Returns</c> (result) type.</param>
     /// <returns>The input with <paramref name="message"/> appended to its warnings when the predicate matches; otherwise the input unchanged.</returns>
     /// <remarks>
-    /// Appending to the end of an immutable list copies it, so each call costs O(number of warnings already present).
-    /// That is negligible in a pipeline, but calling <c>warnIf</c> thousands of times on the SAME accumulating value
-    /// (e.g. in a loop) is quadratic: 20,000 calls allocate about 6 GB. In a loop that threads a state (a marching
-    /// solver), use <see cref="foldSteps"/> with <c>warnIf</c>/<c>warnIfLazy</c> inside the step, which is linear and
-    /// keeps the warnings in chronological order; without a state, produce one <c>Returns</c> per item and combine
-    /// them with <c>traverseList</c>/<c>traverseArray</c>, <c>validateAll</c> or a <c>for</c> loop inside
-    /// <c>returns { }</c>.
+    /// Adding a warning costs O(1), so calling <c>warnIf</c> repeatedly on one accumulating value is linear (before 3.0
+    /// it was quadratic). In a loop that threads a state (a marching solver), <see cref="foldSteps"/> is usually the
+    /// clearer form; without a state, produce one <c>Returns</c> per item and combine them with
+    /// <c>traverseList</c>/<c>traverseArray</c>, <c>validateAll</c> or a <c>for</c> loop inside <c>returns { }</c>.
     /// </remarks>
     let warnIf (predicate: 'TSuccess -> bool) (message: 'TMessage) (returns: Returns<'TSuccess,'TMessage>) : Returns<'TSuccess,'TMessage> =
         match returns with
@@ -1117,12 +1114,12 @@ module Returns =
     ///// otherwise the existing error messages of one of the two function and input <c>Returns</c> (result) container are propagated.
     ///// </summary>
 
-    /// <summary>
-    ///// Merge two <c>Returns</c> (result) container, in accordance with the following criteria:
-    ///// If both the two inputs are in a success status, returns the first Success (merging any of their warning messages, if any).
-    ///// If both the two inputs are in a failure status, returns a failure value, merging their error messages.
-    ///// Otherwise propagate the Success status of any of the two inputs.
-    /// </summary>
+    // <summary>
+    // Merge two <c>Returns</c> (result) container, in accordance with the following criteria:
+    // If both the two inputs are in a success status, returns the first Success (merging any of their warning messages, if any).
+    // If both the two inputs are in a failure status, returns a failure value, merging their error messages.
+    // Otherwise propagate the Success status of any of the two inputs.
+    // </summary>
     //let inline validate (returns1 : Returns<'TSuccess,'TMessage>) (returns2 : Returns<'TSuccess,'TMessage>) =
     //    match (returns1, returns2) with
     //    | Success (s1,msgs1), Success (_,msgs2) -> Success ( s1, msgs1@msgs2 )
@@ -1184,13 +1181,10 @@ module Returns =
     /// warnings. STOPS AT THE FIRST FAILING STEP; the remaining items are not visited.
     /// </summary>
     /// <remarks>
-    /// <para>This is the linear way to write a marching/iterative calculation that raises warnings along the way. The
-    /// tempting alternative, re-assigning one accumulated value in a loop (<c>r &lt;- r |&gt; Returns.warnIf ...</c>),
-    /// copies the whole warning list on every append and is quadratic: 20,000 steps allocate about 6 GB. Here each
-    /// warning is added once, whatever the number of steps.</para>
+    /// <para>This is the direct way to write a marching/iterative calculation that raises warnings along the way, with
+    /// no accumulated value to re-assign. Each warning is added once, whatever the number of steps.</para>
     /// <para>Warnings come out in chronological order (step 1's first), like a <c>for</c> loop inside
-    /// <c>returns { }</c> and unlike a hand-written chain of <c>&gt;&gt;=</c>, which puts each later step's warnings in
-    /// front. On failure, the Failure carries the warnings of the earlier steps followed by the failing step's errors.</para>
+    /// <c>returns { }</c>. On failure, the Failure carries the warnings of the earlier steps followed by the failing step's errors.</para>
     /// </remarks>
     /// <param name="step">Computes the next state from the current state and an item.</param>
     /// <param name="initial">The state before the first item.</param>
@@ -1768,16 +1762,12 @@ type ReturnsBuilder() =
     /// <returns><paramref name="source"/>, unchanged.</returns>
     member inline _.Source(source: seq<'T>) : seq<'T> = source
 
+    // Inline (with InlineIfLambda) so that the continuation lambda the compiler generates for each `let!` is
+    // inlined at the use site instead of being allocated as a closure on every run of the CE.
     /// <summary>Implements <c>let! x = m in ...</c>: sequential (short-circuiting) binding.</summary>
     /// <param name="m">The <c>Returns</c> value being bound.</param>
     /// <param name="f">The continuation to run with the unwrapped Success value.</param>
     /// <returns>The result of <c>Returns.bind f m</c>.</returns>
-    // Inline (with InlineIfLambda) so that the continuation lambda the compiler generates for each `let!` is
-    // inlined at the use site instead of being allocated as a closure on every run of the CE.
-    /// <summary>Implements let!: runs the continuation on a Success, short-circuits on a Failure.</summary>
-    /// <param name="m">The bound value.</param>
-    /// <param name="f">The continuation.</param>
-    /// <returns>The bound result.</returns>
     member inline _.Bind(m: Returns<'T,'M>, [<InlineIfLambda>] f: 'T -> Returns<'U,'M>) : Returns<'U,'M> = Returns.bind f m
 
     /// <summary>Implements <c>let! x = m in return f x</c> as a single step (used by the compiler as an optimization of Bind+Return).</summary>

@@ -14,7 +14,7 @@
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
-/// Contains error propagation functions and a computation expression builder for Railway-Oriented-Programming (ROP).
+// Contains error propagation functions and a computation expression builder for Railway-Oriented-Programming (ROP).
 namespace Validate
 
 // ****************************************************************************************************** //

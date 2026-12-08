@@ -9,9 +9,11 @@
 //
 // 08/12/2026: Start.
 // 08/12/2026: Only the three modules are opened automatically.
+// 09/12/2026: Completed the XML documentation of types and modules.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
+/// <summary>Checks that the Result, Option and Choice modules are opened automatically.</summary>
 module AutoOpenTests
 
 open Expecto
