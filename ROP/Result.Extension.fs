@@ -28,6 +28,9 @@ module Result =
     /// <summary>
     /// Takes a <c>Result</c> container and extracts the Ok value or use the supplied default value when it's an Error.
     /// </summary>
+    /// <remarks>
+    /// <para><b>Deprecated:</b> duplicates <c>FSharp.Core.Result.defaultValue</c> (FSharp.Core 8+), with identical behaviour. Prefer FSharp.Core's; planned for removal in 2.0.</para>
+    /// </remarks>
     /// <param name="value">The default value to be used in case of Erroro status.</param>
     /// <param name="source">The input <c>Result</c> type.</param>
     /// <returns>The Ok value, or <paramref name="value"/> when the input is an Error.</returns>
@@ -36,6 +39,9 @@ module Result =
     /// <summary>
     /// Takes a <c>Result</c> container and extracts the Ok value or use the supplied function value to get a default value when it's an Error.
     /// </summary>
+    /// <remarks>
+    /// <para><b>Deprecated:</b> duplicates <c>FSharp.Core.Result.defaultWith</c> (FSharp.Core 8+), with identical behaviour. Prefer FSharp.Core's; planned for removal in 2.0.</para>
+    /// </remarks>
     /// <param name="compensation">The default value to be used in case of Erroro status.</param>
     /// <param name="source">The input <c>Result</c> type.</param>
     /// <returns>The Ok value, or the result of applying <paramref name="compensation"/> to the error when the input is an Error.</returns>
@@ -98,6 +104,9 @@ module Result =
     /// <summary>
     /// Takes a <c>Result</c> container and check if it is Ok.
     /// </summary>
+    /// <remarks>
+    /// <para><b>Deprecated:</b> duplicates <c>FSharp.Core.Result.isOk</c> (FSharp.Core 8+), with identical behaviour. Prefer FSharp.Core's; planned for removal in 2.0.</para>
+    /// </remarks>
     /// <param name="source">The input <c>Result</c> type.</param>
     /// <returns>Returns True if the input <c>Result</c> container is Ok, otherwise False if it is a Error.</returns>
     let isOk (source: Result<'T,'Error>) : bool =
@@ -108,6 +117,9 @@ module Result =
     /// <summary>
     /// Takes a <c>Result</c> container and check if it is an Error.
     /// </summary>
+    /// <remarks>
+    /// <para><b>Deprecated:</b> duplicates <c>FSharp.Core.Result.isError</c> (FSharp.Core 8+), with identical behaviour. Prefer FSharp.Core's; planned for removal in 2.0.</para>
+    /// </remarks>
     /// <param name="source">The input <c>Result</c> type.</param>
     /// <returns>Returns True if the input <c>Result</c> container is a Error, otherwise False if it is Ok.</returns>
     let isError (source: Result<'T,'Error>) : bool =
@@ -120,6 +132,9 @@ module Result =
     /// <summary>
     /// Converts a <c>Result</c> container into a Option container.
     /// </summary>
+    /// <remarks>
+    /// <para><b>Deprecated:</b> duplicates <c>FSharp.Core.Result.toOption</c> (FSharp.Core 8+), with identical behaviour. Prefer FSharp.Core's; planned for removal in 2.0.</para>
+    /// </remarks>
     /// <param name="source">The input <c>Result</c> type.</param>
     /// <returns><c>Some value</c> for Ok; <c>None</c> for Error (the error value is discarded).</returns>
     let toOption (source: Result<'T,'Error>) : 'T option =
@@ -234,6 +249,9 @@ module Result =
     /// Maps the given function over all existing warning and failure messages of a <c>Result</c> (result) container (if any).
     /// It works as a sort of Trasformation/Conversion Function of the warning and failure message type.
     /// </summary>
+    /// <remarks>
+    /// <para><b>Deprecated:</b> duplicates <c>FSharp.Core.Result.mapError</c> (FSharp.Core 8+), with identical behaviour. Prefer FSharp.Core's; planned for removal in 2.0.</para>
+    /// </remarks>
     /// <param name="conversionFunction">The conversion function (common for both the Warning and Error Message).</param>
     /// <param name="source">The input <c>Result</c> type.</param>
     /// <returns>The Ok value untouched, or an Error with its value transformed by <paramref name="conversionFunction"/>.</returns>

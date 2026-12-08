@@ -402,6 +402,138 @@ module Returns =
     // -------------------------------------------------------------------------------------- //
 
     /// <summary>
+    /// Takes a <c>Returns</c> (result) container and transforms it into a <c>ValueOption</c> (a struct option: no allocation for the option itself).
+    /// Same shape as <see cref="toOption"/>.
+    /// </summary>
+    /// <param name="returns">The input <c>Returns</c> (result) type.</param>
+    /// <returns><c>ValueSome (value, warnings)</c> for a Success; <c>ValueNone</c> for a Failure (the error messages are discarded).</returns>
+    let toValueOption (returns : Returns<'TSuccess,'TMessage>) =
+        match returns with
+        | Success (value,warns) -> ValueSome (value,warns)
+        | Failure _ -> ValueNone
+
+    /// <summary>
+    /// Takes a <c>ValueOption</c> and transforms it into a <c>Returns</c> (result) container.
+    /// If <c>ValueSome</c> its value is wrapped into a Success, otherwise a Failure with the specified message is returned.
+    /// </summary>
+    /// <param name="failureMesssage">The message to use for the Failure produced when the option is <c>ValueNone</c>.</param>
+    /// <param name="option">The input value-option type.</param>
+    /// <returns>A Success wrapping the value when <c>ValueSome</c>; otherwise a Failure carrying <paramref name="failureMesssage"/>.</returns>
+    let ofValueOption (failureMesssage:'TMessage) (option:voption<'TSuccess>) =
+        match option with
+        | ValueSome x -> ok x
+        | ValueNone -> fail failureMesssage
+
+    // -------------------------------------------------------------------------------------- //
+
+    // ***********************************************************************************
+    // ** SINGLE-VALUE FUNCTIONS (counterparts of FSharp.Core's Result module, FSharp.Core 8+) **
+    // ***********************************************************************************
+    // They treat a <c>Returns</c> as a container of zero (Failure) or one (Success) value.
+    // The warnings of a Success are NOT part of that value, so all of these ignore them; use
+    // <see cref="either"/> or pattern matching when the warnings matter.
+
+    /// <summary>
+    /// Executes <paramref name="action"/> on the value of a Success. Does nothing for a Failure. The warnings are ignored.
+    /// </summary>
+    /// <param name="action">The function applied to the Success value, for its side effect.</param>
+    /// <param name="returns">The input <c>Returns</c> (result) type.</param>
+    let inline iter (action: 'TSuccess -> unit) (returns: Returns<'TSuccess,'TMessage>) : unit =
+        match returns with
+        | Success (x,_) -> action x
+        | Failure _ -> ()
+
+    /// <summary>
+    /// Tests the value of a Success against a predicate.
+    /// </summary>
+    /// <param name="predicate">The condition the Success value has to satisfy.</param>
+    /// <param name="returns">The input <c>Returns</c> (result) type.</param>
+    /// <returns><c>false</c> for a Failure; otherwise the result of <paramref name="predicate"/> on the Success value.</returns>
+    let inline exists (predicate: 'TSuccess -> bool) (returns: Returns<'TSuccess,'TMessage>) : bool =
+        match returns with
+        | Success (x,_) -> predicate x
+        | Failure _ -> false
+
+    /// <summary>
+    /// Tests the value of a Success against a predicate, vacuously holding for a Failure (as <c>Result.forall</c>).
+    /// </summary>
+    /// <param name="predicate">The condition the Success value has to satisfy.</param>
+    /// <param name="returns">The input <c>Returns</c> (result) type.</param>
+    /// <returns><c>true</c> for a Failure; otherwise the result of <paramref name="predicate"/> on the Success value.</returns>
+    let inline forall (predicate: 'TSuccess -> bool) (returns: Returns<'TSuccess,'TMessage>) : bool =
+        match returns with
+        | Success (x,_) -> predicate x
+        | Failure _ -> true
+
+    /// <summary>
+    /// Tests whether the container is a Success holding a value equal to <paramref name="value"/>.
+    /// </summary>
+    /// <param name="value">The value to test for equality.</param>
+    /// <param name="returns">The input <c>Returns</c> (result) type.</param>
+    /// <returns><c>true</c> for a Success whose value equals <paramref name="value"/>; otherwise <c>false</c>.</returns>
+    let inline contains (value: 'TSuccess) (returns: Returns<'TSuccess,'TMessage>) : bool when 'TSuccess : equality =
+        match returns with
+        | Success (x,_) -> x = value
+        | Failure _ -> false
+
+    /// <summary>
+    /// Number of values held: 0 for a Failure, 1 for a Success (whatever its warnings).
+    /// </summary>
+    /// <param name="returns">The input <c>Returns</c> (result) type.</param>
+    /// <returns>0 or 1.</returns>
+    let inline count (returns: Returns<'TSuccess,'TMessage>) : int =
+        match returns with
+        | Success _ -> 1
+        | Failure _ -> 0
+
+    /// <summary>
+    /// Converts the container to a list of length 0 (Failure) or 1 (Success). The warnings are dropped.
+    /// </summary>
+    /// <param name="returns">The input <c>Returns</c> (result) type.</param>
+    /// <returns><c>[]</c> for a Failure; <c>[value]</c> for a Success.</returns>
+    let toList (returns: Returns<'TSuccess,'TMessage>) : 'TSuccess list =
+        match returns with
+        | Success (x,_) -> [ x ]
+        | Failure _ -> []
+
+    /// <summary>
+    /// Converts the container to an array of length 0 (Failure) or 1 (Success). The warnings are dropped.
+    /// </summary>
+    /// <param name="returns">The input <c>Returns</c> (result) type.</param>
+    /// <returns><c>[||]</c> for a Failure; <c>[| value |]</c> for a Success.</returns>
+    let toArray (returns: Returns<'TSuccess,'TMessage>) : 'TSuccess array =
+        match returns with
+        | Success (x,_) -> [| x |]
+        | Failure _ -> [||]
+
+    /// <summary>
+    /// Folds the value of a Success into a state: the counterpart of <c>Result.fold</c> for a single <c>Returns</c>.
+    /// Not to be confused with <see cref="fold"/>, which folds a SEQUENCE of <c>Returns</c> values into a <c>Returns</c>.
+    /// </summary>
+    /// <param name="folder">Updates the state from the Success value.</param>
+    /// <param name="state">The initial state.</param>
+    /// <param name="returns">The input <c>Returns</c> (result) type.</param>
+    /// <returns>The initial state for a Failure; otherwise <c>folder state value</c>. The warnings are ignored.</returns>
+    let inline foldValue (folder: 'State -> 'TSuccess -> 'State) (state: 'State) (returns: Returns<'TSuccess,'TMessage>) : 'State =
+        match returns with
+        | Success (x,_) -> folder state x
+        | Failure _ -> state
+
+    /// <summary>
+    /// Like <see cref="foldValue"/> with the container before the state (the counterpart of <c>Result.foldBack</c>).
+    /// </summary>
+    /// <param name="folder">Updates the state from the Success value.</param>
+    /// <param name="returns">The input <c>Returns</c> (result) type.</param>
+    /// <param name="state">The initial state.</param>
+    /// <returns>The initial state for a Failure; otherwise <c>folder value state</c>. The warnings are ignored.</returns>
+    let inline foldBack (folder: 'TSuccess -> 'State -> 'State) (returns: Returns<'TSuccess,'TMessage>) (state: 'State) : 'State =
+        match returns with
+        | Success (x,_) -> folder x state
+        | Failure _ -> state
+
+    // -------------------------------------------------------------------------------------- //
+
+    /// <summary>
     /// Converts a <c>Returns</c> (result) container into a Choice container.
     /// </summary>
     /// <param name="returns">The input <c>Returns</c> (result) type.</param>

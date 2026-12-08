@@ -2965,6 +2965,143 @@ let returnsFoldStepsTests =
         }
     ]
 
+/// FSharp.Core's own Result module, spelled out: `Result.x` alone is ambiguous with ROP.Result once `open ROP` is in scope.
+module FsCoreResult = Microsoft.FSharp.Core.Result
+
+let returnsSingleValueTests =
+    let all = shapes "" 7                       // every shape, value 7
+    let toPlain = Returns.toPlainResult         // Returns -> Result<int, string list>
+    testList "Returns - single-value functions (iter / exists / forall / contains / count / toList / toArray / toValueOption / foldValue / foldBack)" [
+
+        test "iter runs the action on a Success value only, ignoring warnings" {
+            let seen = ResizeArray()
+            Returns.warn "w" 5 |> Returns.iter seen.Add
+            Returns.fail "e" |> Returns.iter seen.Add
+            Expect.equal (List.ofSeq seen) [ 5 ] "only the Success value"
+        }
+
+        test "exists is false on Failure, otherwise the predicate" {
+            Expect.isFalse (Returns.fail "e" |> Returns.exists (fun (x: int) -> x >= 5)) "Failure"
+            Expect.isTrue  (Returns.ok 42 |> Returns.exists (fun x -> x >= 5)) "Success true"
+            Expect.isFalse (Returns.ok 4 |> Returns.exists (fun x -> x >= 5)) "Success false"
+        }
+
+        test "forall is true on Failure, otherwise the predicate" {
+            Expect.isTrue  (Returns.fail "e" |> Returns.forall (fun (x: int) -> x >= 5)) "Failure"
+            Expect.isTrue  (Returns.ok 42 |> Returns.forall (fun x -> x >= 5)) "Success true"
+            Expect.isFalse (Returns.ok 4 |> Returns.forall (fun x -> x >= 5)) "Success false"
+        }
+
+        test "contains is true only for a Success holding an equal value" {
+            Expect.isTrue  (Returns.warn "w" 99 |> Returns.contains 99) "equal, with a warning"
+            Expect.isFalse (Returns.ok 100 |> Returns.contains 99) "different"
+            Expect.isFalse (Returns.fail "e" |> Returns.contains 99) "Failure"
+        }
+
+        test "count is 1 for any Success and 0 for any Failure" {
+            Expect.equal (Returns.warn "w" 1 |> Returns.count) 1 "Success with warning"
+            Expect.equal (Returns.failmany ["a";"b"] |> Returns.count) 0 "Failure"
+            Expect.equal (Failure [] |> Returns.count) 0 "empty Failure"
+        }
+
+        test "toList and toArray hold the value of a Success without its warnings" {
+            Expect.equal (Returns.warn "w" 42 |> Returns.toList) [ 42 ] "toList Success"
+            Expect.equal (Returns.warn "w" 42 |> Returns.toArray) [| 42 |] "toArray Success"
+            Expect.equal (Returns.fail "e" |> Returns.toList |> List.length) 0 "toList Failure"
+            Expect.equal (Returns.fail "e" |> Returns.toArray |> Array.length) 0 "toArray Failure"
+        }
+
+        test "toValueOption mirrors toOption (value and warnings)" {
+            Expect.equal (Returns.warn "w" 42 |> Returns.toValueOption) (ValueSome (42, [ "w" ])) "Success"
+            Expect.equal (Returns.fail "e" |> Returns.toValueOption) ValueNone "Failure"
+            for r in all do
+                Expect.equal (r |> Returns.toValueOption |> ValueOption.toOption) (r |> Returns.toOption) $"{r}"
+        }
+
+        test "ofValueOption wraps ValueSome in a Success and ValueNone in the given Failure" {
+            Expect.equal (ValueSome 3 |> Returns.ofValueOption "none") (Success (3, [])) "ValueSome"
+            Expect.equal (ValueNone |> Returns.ofValueOption "none") (Failure [ "none" ]) "ValueNone"
+            Expect.equal (Some 3 |> Returns.ofOption "none") (ValueSome 3 |> Returns.ofValueOption "none") "same as ofOption"
+        }
+
+        test "foldValue keeps the state on Failure and folds the value on Success (FSharp.Core examples)" {
+            Expect.equal (Returns.fail "e" |> Returns.foldValue (fun acc x -> acc + x * 2) 0) 0 "Failure"
+            Expect.equal (Returns.ok 1 |> Returns.foldValue (fun acc x -> acc + x * 2) 0) 2 "Success, state 0"
+            Expect.equal (Returns.warn "w" 1 |> Returns.foldValue (fun acc x -> acc + x * 2) 10) 12 "Success, state 10, warning ignored"
+        }
+
+        test "foldBack keeps the state on Failure and folds the value on Success (FSharp.Core examples)" {
+            Expect.equal (Returns.foldBack (fun x acc -> acc + x * 2) (Returns.fail "e") 0) 0 "Failure"
+            Expect.equal (Returns.foldBack (fun x acc -> acc + x * 2) (Returns.ok 1) 0) 2 "Success, state 0"
+            Expect.equal (Returns.foldBack (fun x acc -> acc + x * 2) (Returns.warn "w" 1) 10) 12 "Success, state 10"
+            // Argument order is the only difference from foldValue: a non-commutative folder tells them apart.
+            Expect.equal (Returns.foldValue (fun s x -> s - x) 10 (Returns.ok 3)) 7 "foldValue: state - value"
+            Expect.equal (Returns.foldBack (fun x s -> x - s) (Returns.ok 3) 10) -7 "foldBack: value - state"
+        }
+
+        test "foldValue is not the sequence fold: Returns.fold keeps its own meaning" {
+            let folded = Returns.fold (+) (Returns.ok 1) [ Returns.ok 2; Returns.ok 3 ]
+            Expect.equal folded (Returns.ok 6) "sequence fold unchanged"
+        }
+
+        test "every function agrees with FSharp.Core's Result on the plain-result projection, for every shape" {
+            for r in all do
+                let p = toPlain r
+                let tag = $"{r}"
+                Expect.equal (Returns.exists (fun x -> x > 5) r) (FsCoreResult.exists (fun x -> x > 5) p) $"exists {tag}"
+                Expect.equal (Returns.exists (fun x -> x > 9) r) (FsCoreResult.exists (fun x -> x > 9) p) $"exists false {tag}"
+                Expect.equal (Returns.forall (fun x -> x > 5) r) (FsCoreResult.forall (fun x -> x > 5) p) $"forall {tag}"
+                Expect.equal (Returns.forall (fun x -> x > 9) r) (FsCoreResult.forall (fun x -> x > 9) p) $"forall false {tag}"
+                Expect.equal (Returns.contains 7 r) (FsCoreResult.contains 7 p) $"contains {tag}"
+                Expect.equal (Returns.contains 8 r) (FsCoreResult.contains 8 p) $"contains other {tag}"
+                Expect.equal (Returns.count r) (FsCoreResult.count p) $"count {tag}"
+                Expect.equal (Returns.toList r) (FsCoreResult.toList p) $"toList {tag}"
+                Expect.equal (Returns.toArray r) (FsCoreResult.toArray p) $"toArray {tag}"
+                Expect.equal (Returns.foldValue (fun s x -> s * 3 + x) 10 r) (FsCoreResult.fold (fun s x -> s * 3 + x) 10 p) $"foldValue {tag}"
+                Expect.equal (Returns.foldBack (fun x s -> s * 3 + x) r 10) (FsCoreResult.foldBack (fun x s -> s * 3 + x) p 10) $"foldBack {tag}"
+                let seen1, seen2 = ResizeArray(), ResizeArray()
+                Returns.iter seen1.Add r
+                FsCoreResult.iter seen2.Add p
+                Expect.equal (List.ofSeq seen1) (List.ofSeq seen2) $"iter {tag}"
+        }
+    ]
+
+/// ROP.Result.Extension duplicates of FSharp.Core 8 functions: these tests prove they behave identically, i.e. that
+/// FSharp.Core's can replace them (see the README warning).
+let resultExtensionDuplicatesTests =
+    let inputs : Result<int,string> list = [ Result.Ok 0; Result.Ok 7; Result.Error "e"; Result.Error "" ]
+    testList "Result.Extension - duplicates of FSharp.Core Result functions behave identically" [
+
+        test "isOk / isError" {
+            for r in inputs do
+                Expect.equal (ROP.Result.isOk r) (FsCoreResult.isOk r) $"isOk {r}"
+                Expect.equal (ROP.Result.isError r) (FsCoreResult.isError r) $"isError {r}"
+        }
+
+        test "defaultValue" {
+            for r in inputs do
+                Expect.equal (ROP.Result.defaultValue -1 r) (FsCoreResult.defaultValue -1 r) $"defaultValue {r}"
+        }
+
+        test "defaultWith (same argument order, and the thunk only runs on Error)" {
+            for r in inputs do
+                Expect.equal (ROP.Result.defaultWith String.length r) (FsCoreResult.defaultWith String.length r) $"defaultWith {r}"
+            let calls = ref 0
+            ROP.Result.defaultWith (fun _ -> calls.Value <- calls.Value + 1; 0) (Result<int,string>.Ok 1) |> ignore
+            Expect.equal calls.Value 0 "ROP's thunk is not evaluated on Ok"
+        }
+
+        test "toOption" {
+            for r in inputs do
+                Expect.equal (ROP.Result.toOption r) (FsCoreResult.toOption r) $"toOption {r}"
+        }
+
+        test "mapError matches FSharp.Core's" {
+            for r in inputs do
+                Expect.equal (ROP.Result.mapError String.length r) (FsCoreResult.mapError String.length r) $"mapError {r}"
+        }
+    ]
+
 let performanceEquivalenceTests =
     testList "Performance rewrites - equivalence with previous implementations" [
 
@@ -3137,6 +3274,8 @@ let main argv =
             returnsAndBangTests
             returnsBuilderForLoopTests
             returnsFoldStepsTests
+            returnsSingleValueTests
+            resultExtensionDuplicatesTests
             returnsWarnIfLazyTests
             returnsPlainResultTests
             returnsAggregationTests
