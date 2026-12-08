@@ -61,8 +61,8 @@ module ReturnsParallel =
                 results.[i] <- r
                 if failFast then
                     match r with
-                    | Failure _ -> state.Break()
-                    | Success _ -> ()
+                    | Failed _ -> state.Break()
+                    | Succeeded _ -> ()
             with e ->
                 errors.[i] <- e
                 state.Break()
@@ -78,7 +78,7 @@ module ReturnsParallel =
                 invalidOp "ReturnsParallel: an iteration was skipped without a cause."
             else
                 match results.[i] with
-                | Failure _ when failFast -> stop <- i
+                | Failed _ when failFast -> stop <- i
                 | _ -> ()
             i <- i + 1
         let effective = if stop >= 0 then Array.sub results 0 (stop + 1) else results

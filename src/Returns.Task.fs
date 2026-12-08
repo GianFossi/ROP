@@ -77,8 +77,8 @@ module ReturnsTask =
         task {
             let! r = source
             match r with
-            | Failure errs -> return Failure errs
-            | Success (x, _) ->
+            | Failed (first, rest) -> return Failed (first, rest)
+            | Succeeded (x, _) ->
                 let! next = switchFunction x
                 // `bind` itself does the message merging, so the ordering rule cannot drift from the synchronous one.
                 return Returns.bind (fun _ -> next) r
@@ -273,8 +273,8 @@ module ReturnsTask =
                 let! r = switchFunction inputs.[i]
                 results.Add r
                 match r with
-                | Failure _ -> failed <- true
-                | Success _ -> ()
+                | Failed _ -> failed <- true
+                | Succeeded _ -> ()
                 i <- i + 1
             return Returns.traverseArrayFailFast id (results.ToArray())
         }
@@ -339,7 +339,7 @@ module ReturnsTask =
                             let! r = Task.Run<Returns<'TSuccess2,'TMessage>>(Func<Task<Returns<'TSuccess2,'TMessage>>>(fun () -> switchFunction inputs.[i] token), token)
                             results.[i] <- r
                             match r with
-                            | Failure _ when failFast -> stopAtIndex i
+                            | Failed _ when failFast -> stopAtIndex i
                             | _ -> ()
                         with e ->
                             errors.[i] <- e
@@ -372,7 +372,7 @@ module ReturnsTask =
                     stop <- i
                 else
                     match results.[i] with
-                    | Failure _ when failFast -> stop <- i
+                    | Failed _ when failFast -> stop <- i
                     | _ -> ()
                 i <- i + 1
             if not (isNull loopError.Value) && (stop < 0 || isNull (box results.[stop])) then
@@ -615,16 +615,16 @@ type ReturnsTaskBuilder() =
     /// <returns>The result of the loop.</returns>
     member _.While(guard: unit -> bool, body: unit -> Task<Returns<unit,'M>>) : Task<Returns<unit,'M>> =
         task {
-            let mutable warningsRev : 'M list = []
+            let mutable warnings : Messages<'M> = Messages.empty
             let mutable failure : Returns<unit,'M> option = None
             while failure.IsNone && guard () do
                 let! r = body ()
                 match r with
-                | Success ((), msgs) -> warningsRev <- List.fold (fun acc m -> m :: acc) warningsRev msgs
-                | Failure errs -> failure <- Some (Failure (List.rev warningsRev @ errs))
+                | Succeeded ((), msgs) -> warnings <- Messages.append warnings msgs
+                | Failed (first, rest) -> failure <- Some (failureAfter warnings first rest)
             match failure with
             | Some f -> return f
-            | None -> return Success ((), List.rev warningsRev)
+            | None -> return Succeeded ((), warnings)
         }
 
     /// <summary>Implements <c>for x in s do body</c> as a <c>while</c> over the sequence's enumerator.</summary>

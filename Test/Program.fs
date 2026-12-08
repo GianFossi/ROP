@@ -367,8 +367,8 @@ let returnsBindTests =
             match r with
             | Success (v, msgs) ->
                 Expect.equal v 4 "value should be 4"
-                // bind uses appendMessages which appends prior warnings after the new ones: ["w2"] @ ["w1"]
-                Expect.equal msgs ["w2";"w1"] "both warnings present"
+                // Warnings are chronological: the first step's, then the second's.
+                Expect.equal msgs ["w1";"w2"] "both warnings present"
             | _ -> failtest "Expected Success"
         }
 
@@ -2261,9 +2261,9 @@ let returnsFilterTests =
             Expect.equal (failureMessages r) ["too small"] "error message set"
         }
 
-        test "filter keeps earlier warnings after the error, like a failing >>= step" {
+        test "filter keeps earlier warnings before the error, like a failing >>= step" {
             let r = Returns.warn "w" 3 |> Returns.filter (fun v -> v > 5) "too small"
-            Expect.equal r (Failure ["too small"; "w"]) "error first, then the former warnings"
+            Expect.equal r (Failure ["w"; "too small"]) "former warnings, then the error"
             Expect.equal r (Returns.warn "w" 3 >>= (fun _ -> Returns.fail "too small")) "same as a failing bind"
         }
 
@@ -2274,7 +2274,7 @@ let returnsFilterTests =
             Expect.equal passed (Success (10, ["w"])) "passes unchanged"
             Expect.equal calls.Value 0 "builder not invoked when the check passes"
             let failed = Returns.warn "w" 3 |> Returns.filterWith (fun v -> v > 5) build
-            Expect.equal failed (Failure ["3 is too small"; "w"]) "built message, then former warnings"
+            Expect.equal failed (Failure ["w"; "3 is too small"]) "former warnings, then the built message"
             Expect.equal calls.Value 1 "builder invoked once"
             let already = Returns.fail "e" |> Returns.filterWith (fun _ -> false) build
             Expect.equal already (Failure ["e"]) "Failure unchanged"
@@ -2917,7 +2917,7 @@ module Ported =
 /// combinator must return exactly what its previous version returned, on every combination of inputs.
 module Reference =
 
-    // bind / appendMessages as they were before commit 019d2f0 (through `either` with local lambdas).
+    // A straightforward bind, written on lists, with the chronological ordering rule of 3.0.
     /// <summary>Reference copy of the earlier appendMessages.</summary>
     let appendMessages (messages: 'm list) (returns: Returns<'s,'m>) =
         let fSuccess (x, msgs) = Success (x, msgs @ messages)
@@ -2926,7 +2926,10 @@ module Reference =
 
     /// <summary>Reference copy of the earlier bind.</summary>
     let bind (f: 'a -> Returns<'b,'m>) (returns: Returns<'a,'m>) =
-        let fSuccess (s, msgs) = f s |> appendMessages msgs
+        let fSuccess (s, msgs: 'm list) =
+            match f s with
+            | Success (v, later) -> Success (v, msgs @ later)
+            | Failure errs -> Failure (msgs @ errs)
         let fFailure msgs = Failure msgs
         Returns.either fSuccess fFailure returns
 

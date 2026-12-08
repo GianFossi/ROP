@@ -19,6 +19,7 @@ open System.Collections.Generic
 /// <summary>Tree behind <c>Messages</c>: concatenating two collections only adds a node.</summary>
 [<NoEquality; NoComparison>]
 type internal MessageNode<'M> =
+    | Nil
     | Leaf of message: 'M
     | Chunk of messages: 'M list
     | Concat of left: MessageNode<'M> * right: MessageNode<'M>
@@ -28,12 +29,12 @@ type internal MessageNode<'M> =
 /// Two collections are equal when they hold equal messages in the same order, however they were built.
 /// </summary>
 [<Sealed; StructuredFormatDisplay("{AsList}")>]
-type Messages<'M> internal (root: MessageNode<'M> option, count: int) =
+type Messages<'M> internal (root: MessageNode<'M>, count: int) =
 
     // Filled on first read. A race only computes the same immutable list twice.
     let mutable cache : 'M list option = None
 
-    static let empty = Messages<'M>(None, 0)
+    static let empty = Messages<'M>(Nil, 0)
 
     /// <summary>The collection with no messages.</summary>
     static member Empty = empty
@@ -54,15 +55,19 @@ type Messages<'M> internal (root: MessageNode<'M> option, count: int) =
         | None ->
             let list =
                 match root with
-                | None -> []
-                | Some node ->
+                | Nil -> []
+                | Leaf message -> [ message ]
+                // A collection made from a list gives that list back, without copying.
+                | Chunk messages -> messages
+                | Concat _ ->
                     // The tree is visited right to left with an explicit stack, so the list is built by consing
                     // (no reversal) and a very deep tree cannot overflow the call stack.
                     let stack = Stack<MessageNode<'M>>()
-                    stack.Push node
+                    stack.Push root
                     let mutable result = []
                     while stack.Count > 0 do
                         match stack.Pop() with
+                        | Nil -> ()
                         | Leaf message -> result <- message :: result
                         | Chunk messages -> result <- messages @ result
                         | Concat (left, right) ->
@@ -114,7 +119,7 @@ module Messages =
     /// <summary>A collection with one message.</summary>
     /// <param name="message">The message.</param>
     /// <returns>The collection.</returns>
-    let singleton (message: 'M) = Messages<'M>(Some (Leaf message), 1)
+    let singleton (message: 'M) = Messages<'M>(Leaf message, 1)
 
     /// <summary>A collection with the messages of a list, which is shared and not copied.</summary>
     /// <param name="messages">The messages, in order.</param>
@@ -122,7 +127,7 @@ module Messages =
     let ofList (messages: 'M list) =
         match messages with
         | [] -> Messages<'M>.Empty
-        | _ -> Messages<'M>(Some (Chunk messages), List.length messages)
+        | _ -> Messages<'M>(Chunk messages, List.length messages)
 
     /// <summary>A collection with the messages of a sequence, read once.</summary>
     /// <param name="messages">The messages, in order.</param>
@@ -134,10 +139,9 @@ module Messages =
     /// <param name="second">The later messages.</param>
     /// <returns>All the messages of <paramref name="first"/> followed by those of <paramref name="second"/>.</returns>
     let append (first: Messages<'M>) (second: Messages<'M>) =
-        match first.Root, second.Root with
-        | None, _ -> second
-        | _, None -> first
-        | Some left, Some right -> Messages<'M>(Some (Concat (left, right)), first.Count + second.Count)
+        if first.Count = 0 then second
+        elif second.Count = 0 then first
+        else Messages<'M>(Concat (first.Root, second.Root), first.Count + second.Count)
 
     /// <summary>Adds a message after the existing ones, in constant time.</summary>
     /// <param name="message">The new message.</param>
@@ -149,3 +153,10 @@ module Messages =
     /// <param name="messages">The collection.</param>
     /// <returns>The messages in order.</returns>
     let toList (messages: Messages<'M>) = messages.AsList
+
+    /// <summary>Applies a function to every message, in order.</summary>
+    /// <param name="mapping">The function.</param>
+    /// <param name="messages">The collection.</param>
+    /// <returns>The converted collection.</returns>
+    let map (mapping: 'M -> 'N) (messages: Messages<'M>) : Messages<'N> =
+        if messages.IsEmpty then Messages<'N>.Empty else ofList (List.map mapping messages.AsList)

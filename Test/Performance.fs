@@ -327,7 +327,8 @@ let performanceTests =
             (fun r -> Expect.equal (Testing.getWithWarnings r |> fst) (float 999_999 * 1_000_000.0 / 2.0) "sum of all channels")
 
         perfTest "foldSteps: 1M-node march, state threaded, a warning every other node" 1_000_000
-            { MaxMilliseconds = 900.0; MaxBytesPerItem = bytes 135.0 195.0 }
+            // 3.0: the Messages rope costs a few bytes more per warning than a list (constant-time append everywhere).
+            { MaxMilliseconds = 900.0; MaxBytesPerItem = bytes 145.0 195.0 }
             ignore
             (fun () ->
                 Returns.foldSteps
