@@ -5,6 +5,7 @@
 [![Publish NuGet](https://github.com/GianFossi/ROP/actions/workflows/publish.yml/badge.svg)](https://github.com/GianFossi/ROP/actions/workflows/publish.yml)
 
 `Ganfoss.ROP` is an F# library for **errors as values**. Its core type, `Returns<'TSuccess,'TMessage>`, is a `Result` with one more channel: a successful value can carry **warnings**, so "it worked, but you should know that…" does not have to become a failure or a log line nobody reads. On top of it the library provides:
+
 - sequential and parallel composition;
 - a `returns { }` computation expression;
 - a record-validation DSL;
@@ -14,6 +15,7 @@
 **Current version: 2.0.0** (see the [Changelog](#14-changelog)). It targets .NET 8 (LTS) and .NET 10, and is released under the PolyForm Noncommercial License 1.0.0 (see [License](#15-license)).
 
 This README is also the **user manual**:
+
 - **Part I** is for people using the library.
 - **Part II** is for people working on it.
 - **Part III** covers the roadmap, the changelog and the license.
@@ -22,34 +24,35 @@ New to the library? Start with the **[user manual](https://github.com/GianFossi/
 
 ## Contents
 
-**Part I: Using the library**
-1. [Installation](#1-installation)
-2. [Quick start](#2-quick-start)
-3. [Core concepts](#3-core-concepts): the type, sequential vs parallel, where warnings and errors go, design principles
-4. [Pros and cons](#4-pros-and-cons)
-5. [API reference](#5-api-reference)
-6. [Examples](#6-examples) (12 runnable scenarios)
-7. [Pitfalls](#7-pitfalls)
-8. [Performance and zero-allocation paths](#8-performance-and-zero-allocation-paths)
+### In Part I
 
-**Part II: Developing the library**
+- [1. Installation](#1-installation)
+- [2. Quick start](#2-quick-start)
+- [3. Core concepts](#3-core-concepts): the type, sequential vs parallel, where warnings and errors go, design principles
+- [4. Pros and cons](#4-pros-and-cons)
+- [5. API reference](#5-api-reference)
+- [6. Examples](#6-examples) (12 runnable scenarios)
+- [7. Pitfalls](#7-pitfalls)
+- [8. Performance and zero-allocation paths](#8-performance-and-zero-allocation-paths)
 
-9. [Prerequisites](#9-prerequisites)
-10. [Repository structure](#10-repository-structure)
-11. [Build, run and test](#11-build-run-and-test)
-12. [Publishing](#12-publishing)
+### In Part II
 
-**Part III: Project**
+- [9. Prerequisites](#9-prerequisites)
+- [10. Repository structure](#10-repository-structure)
+- [11. Build, run and test](#11-build-run-and-test)
+- [12. Publishing](#12-publishing)
 
-13. [TODO and future developments](#13-todo-and-future-developments)
-14. [Changelog](#14-changelog)
-15. [License](#15-license)
+### In Part III
+
+- [13. TODO and future developments](#13-todo-and-future-developments)
+- [14. Changelog](#14-changelog)
+- [15. License](#15-license)
 
 ---
 
-# Part I: Using the library
+## Part I: Using the library
 
-## 1. Installation
+### 1. Installation
 
 ```bash
 dotnet add package Ganfoss.ROP
@@ -73,7 +76,7 @@ The `Result`, `Choice` and `Option` additions (namespace `ROP.Extensions`) are *
 
 The `Returns` module has `[<RequireQualifiedAccess>]`: always write `Returns.ok`, `Returns.bind`, and so on.
 
-## 2. Quick start
+### 2. Quick start
 
 ```fsharp
 open ROP
@@ -103,9 +106,9 @@ match pipeline "400" with
 | Returns.Fail errs     -> printfn "failed: %s" (String.concat "; " errs)
 ```
 
-## 3. Core concepts
+### 3. Core concepts
 
-### The `Returns` type
+#### The `Returns` type
 
 ```fsharp
 type Returns<'TSuccess, 'TMessage> =
@@ -115,7 +118,7 @@ type Returns<'TSuccess, 'TMessage> =
 
 Warnings and errors share one message type, `'TMessage`. Most projects use a union such as `type Msg = OutOfRange of … | NotFound of …`, which keeps messages structured until the edge, where they are rendered. `string` is fine for scripts.
 
-### Sequential vs parallel composition
+#### Sequential vs parallel composition
 
 These are the two ways to combine steps, and choosing between them is the main decision when using the library:
 
@@ -126,7 +129,7 @@ These are the two ways to combine steps, and choosing between them is the main d
 | Operators / functions | `>>=`, `>=>`, `<=<`, `bind`, `let!`, `traverseListFailFast`, `traverseArrayFailFast`, `foldSteps` | `&&&`, `<!>`/`<*>`, `map2`–`map4`, `and!`, `validateAll`, `traverseList`, `traverseArray`, `sequenceList` |
 | Typical use | a calculation: parse → look up → compute | form or record validation |
 
-### Where warnings and errors go
+#### Where warnings and errors go
 
 Each combinator follows a precise rule. Every result below was produced by running the code, with `a = Returns.warn "a" 1`, `b = Returns.warn "b" 2`, and `ea`/`eb` failing with `"ea"`/`"eb"`.
 
@@ -145,7 +148,7 @@ Each combinator follows a precise rule. Every result below was produced by runni
 
 When the order matters to whoever reads the report, sort or group at the edge, for example with `summariseWarnings`, rather than relying on the composition style. Unifying these rules is planned for 3.0 (see [TODO](#13-todo-and-future-developments)).
 
-### Design principles
+#### Design principles
 
 This library follows a small number of deliberate design principles — understanding them makes the API predictable rather than a grab-bag of combinators:
 
@@ -161,9 +164,10 @@ This library follows a small number of deliberate design principles — understa
 6. **Accumulate errors is a design decision, not a default.** `Returns`'s error channel is always a list, so accumulation (`&&&`, `apply`, `merge`, `validateAll`, `traverseList`) is built-in. The plain `Result<'T,'Error>` extensions, by contrast, are first-error-wins by default (matching `Result`'s usual semantics) — the `...With` combinators (`apply2With`, `map2With`, `zipWith`, …) exist specifically for callers who want accumulation on a raw `Result<'T,'Error list>` without switching to `Returns`.
 7. **No hidden mutation, no hidden I/O.** Every combinator in `Returns.fs`/`Validation.fs` is a pure function over its inputs. Side effects (logging, telemetry) are opt-in via `tee`/`successTee`/`failureTee`/`log`, which always return the original value unchanged — so adding a log line never changes your pipeline's behavior.
 
-## 4. Pros and cons
+### 4. Pros and cons
 
-**Why use it**
+#### Why use it
+
 - **Warnings are first-class.** Engineering and data code is full of "valid, but…" outcomes, such as an extrapolated correlation, a value near a limit, or a default substituted for a missing input. `Returns` carries them next to the value, through every combinator, up to the report.
 - **The choice between sequential and parallel is explicit.** `>>=` and `&&&` read differently, so accidentally stopping at the first validation error, or running dependent steps as if they were independent, shows up in the code.
 - **Batteries included.** You get the computation expression with `and!` and `for`, traversals in both styles, warning aggregation, failure context, post-conditions, recovery, a validation DSL, and framework-agnostic test helpers.
@@ -171,7 +175,8 @@ This library follows a small number of deliberate design principles — understa
 - **Measured performance.** A clean pipeline costs one 32-byte `Success` per step, and everything is stack-safe and linear up to millions of elements. Load tests with time and memory budgets guard against regressions.
 - **Small and dependency-free.** Only FSharp.Core is needed: 8.0.100 or later on `net8.0`, 10.0.100 or later on `net10.0`.
 
-**Why not, or when to be careful**
+#### Why not, or when to be careful
+
 - **It allocates.** `Returns` is a reference type, so the code inside a hot inner loop, which must not allocate per evaluation, should not use it (see [§8](#8-performance-and-zero-allocation-paths)).
 - **Warnings and errors share one type.** You cannot tell from the type alone whether a message is a warning or an error. Where it sits (`Success` or `Failure`) decides.
 - **The ordering rules differ.** `>>=` puts the newest warnings first, while traversals and loops keep them chronological (see the table above).
@@ -181,11 +186,11 @@ This library follows a small number of deliberate design principles — understa
 - **It has its own ecosystem.** It is not interchangeable with FsToolkit.ErrorHandling or FSharpPlus. Conversions to and from `Result`, `Choice` and `option` exist for the boundaries.
 - **The license is noncommercial.** Commercial use is not covered by the PolyForm Noncommercial license.
 
-## 5. API reference
+### 5. API reference
 
 Signatures use `'T` for the success type and `'M` for the message type. Every function has an XML doc comment, so IntelliSense shows the details. The notes below are what you need to pick the right function.
 
-### 5.1 Creating values
+#### 5.1 Creating values
 
 | Function | Signature | Notes |
 | --- | --- | --- |
@@ -196,7 +201,7 @@ Signatures use `'T` for the success type and `'M` for the message type. Every fu
 | `Returns.failmany` | `'M seq -> Returns<'T,'M>` | Failure with several errors; pass at least one |
 | `Returns.tryCatch` | `('a -> 'b) -> 'a -> Returns<'b,exn>` | runs a function and turns an exception into a Failure; `OutOfMemoryException` is not caught |
 
-### 5.2 Inspecting and leaving the railway
+#### 5.2 Inspecting and leaving the railway
 
 | Function | Signature | Notes |
 | --- | --- | --- |
@@ -214,7 +219,7 @@ Signatures use `'T` for the success type and `'M` for the message type. Every fu
 | `Returns.foldValue` | `('S -> 'T -> 'S) -> 'S -> Returns<'T,'M> -> 'S` | single-value fold, like `Result.fold`; ignores warnings (1.3.0). Not `Returns.fold`, which folds a *sequence* of `Returns` |
 | `Returns.foldBack` | `('T -> 'S -> 'S) -> Returns<'T,'M> -> 'S -> 'S` | like `foldValue`, container before state, like `Result.foldBack` (1.3.0) |
 
-### 5.3 Conversions
+#### 5.3 Conversions
 
 | Function | Signature | Notes |
 | --- | --- | --- |
@@ -226,7 +231,7 @@ Signatures use `'T` for the success type and `'M` for the message type. Every fu
 | `Returns.toValueOption` / `ofValueOption` | like `toOption` / `ofOption`, with `voption` | no allocation for the option itself (1.3.0) |
 | `Returns.toChoice` / `ofChoice` | `Returns<'T,'M>` ↔ `Choice<'T * 'M list, 'M list>` | lossless |
 
-### 5.4 Sequential composition (stops at the first failure)
+#### 5.4 Sequential composition (stops at the first failure)
 
 | Function / operator | Signature | Notes |
 | --- | --- | --- |
@@ -235,7 +240,7 @@ Signatures use `'T` for the success type and `'M` for the message type. Every fu
 | `Returns.flatten` | `Returns<Returns<'T,'M>,'M> -> Returns<'T,'M>` | `bind id` |
 | `returns { let! … }` | computation expression | `let!`, `do!`, `return`, `return!`, `if`, `match`, `for`, `while`, `try … with`, `try … finally`, `use` |
 
-### 5.5 Parallel composition (accumulates every failure)
+#### 5.5 Parallel composition (accumulates every failure)
 
 | Function / operator | Signature | Notes |
 | --- | --- | --- |
@@ -249,7 +254,7 @@ Signatures use `'T` for the success type and `'M` for the message type. Every fu
 | `returns { let! … and! … }` | computation expression | `and!` accumulates, like `map2` |
 | `Returns.zip` | `Returns<'a,'M> -> Returns<'b,'M> -> Returns<'a * 'b,'M>` | **exception: the first failure wins, no accumulation** |
 
-### 5.6 Collections
+#### 5.6 Collections
 
 | Function | Signature | Failures |
 | --- | --- | --- |
@@ -261,7 +266,7 @@ Signatures use `'T` for the success type and `'M` for the message type. Every fu
 | `Returns.fold` | `('S -> 'T -> 'S) -> Returns<'S,'M> -> Returns<'T,'M> seq -> Returns<'S,'M>` | folds existing `Returns` values; accumulates errors |
 | `Returns.partition` | `Returns<'T,'M> list -> ('T * 'M list) list * 'M list list` | splits into successes and failures |
 
-### 5.7 Warnings, post-conditions and recovery
+#### 5.7 Warnings, post-conditions and recovery
 
 | Function | Signature | Notes |
 | --- | --- | --- |
@@ -274,7 +279,7 @@ Signatures use `'T` for the success type and `'M` for the message type. Every fu
 | `Returns.failOnWarnings` | `Returns<'T,'M> -> Returns<'T,'M>` | a Success with warnings becomes a Failure ("strict mode") |
 | `Returns.jointMessages` / `jointMessage` | `'M list -> Returns<'T,'M> -> Returns<'T,'M>` | appends messages to whichever case the value is in |
 
-### 5.8 Messages: transform, aggregate, add context
+#### 5.8 Messages: transform, aggregate, add context
 
 | Function | Signature | Notes |
 | --- | --- | --- |
@@ -284,7 +289,7 @@ Signatures use `'T` for the success type and `'M` for the message type. Every fu
 | `Returns.summariseWarnings` | `('M -> 'K) -> Returns<'T,'M> -> Returns<'T,'M * int>` | groups by key and counts |
 | `Returns.withContextBy` | `('C -> 'M -> 'M) -> 'C -> Returns<'T,'M> -> Returns<'T,'M>` | wraps every error with a context (breadcrumbs) |
 
-### 5.9 Side effects
+#### 5.9 Side effects
 
 | Function | Notes |
 | --- | --- |
@@ -292,7 +297,7 @@ Signatures use `'T` for the success type and `'M` for the message type. Every fu
 | `Returns.log logger record message` | writes a line through `logger` when `record` is true and returns the input unchanged |
 | `Returns.tee` | runs a dead-end function on a plain value and returns the value |
 
-### 5.10 Test helpers (`ROP.Testing`)
+#### 5.10 Test helpers (`ROP.Testing`)
 
 These work with any test framework. On a mismatch they raise a plain exception whose message lists **every** message.
 
@@ -305,7 +310,7 @@ These work with any test framework. On a mismatch they raise a plain exception w
 | `expectWarningMatching pred` | the value | there is no warning matching `pred`, or the input is a Failure |
 | `expectNoWarnings` | the value | the input has warnings, or is a Failure |
 
-### 5.11 Validation DSL (`ROP.Validation`)
+#### 5.11 Validation DSL (`ROP.Validation`)
 
 `Validation.fs` defines a validator builder for richer object/record validation:
 
@@ -377,7 +382,7 @@ It reports **exactly what the synchronous validator reports for the same checks*
 
 **`null` records (1.3.0).** A `null` record is reported as an error and no longer throws `NullReferenceException`: validating a `null` root gives `Errors [ { message = "Must not be null"; property = ""; errorCode = "isNotNull" } ]`, and a `null` child record under `withValidator` is reported under the child's own path (`"Address"`, not `"Address."`).
 
-### 5.12 Extensions for `Result`, `Choice` and `option`
+#### 5.12 Extensions for `Result`, `Choice` and `option`
 
 These modules **extend** the FSharp.Core modules of the same name: without any `open`, `Result.map` (FSharp.Core) and `Result.zip` (ROP) are both available.
 
@@ -409,7 +414,7 @@ These modules **extend** the FSharp.Core modules of the same name: without any `
 
 These modules are independent utility layers and can be used outside the `Returns` workflow.
 
-### 5.13 Multitasking: parallel and asynchronous (1.3.0)
+#### 5.13 Multitasking: parallel and asynchronous (1.3.0)
 
 **Is it safe?** Yes, by construction. `Returns` is immutable (an F# union over immutable lists), so a value can be shared between threads without locks; the library has no module-level mutable state or cache, `ReturnsBuilder` has no fields, and every `mutable` or `ResizeArray` inside a function is local to that call. The only thing that can be unsafe is **the function you pass in**: it must not mutate shared state, because it may run on several threads at once.
 
@@ -462,7 +467,7 @@ let prices = ReturnsTask.traverseListParallelCancellable 8 ct resilient ids
 
 Only retry operations that are safe to repeat.
 
-**Rules and guarantees**
+##### Rules and guarantees
 
 - **Exceptions are not failures.** An exception thrown by your function faults the `Task` (or is rethrown, for `ReturnsParallel`), **unwrapped** (never an `AggregateException`) and always **the one of the lowest input index**, which is what the sequential traversal would have thrown. Use `try … with` inside `returnsTask { }`, or `Returns.tryCatch`, to turn an exception into a `Failure`.
 - **Nothing is left running.** The traversals wait for every item they started before returning or throwing.
@@ -473,11 +478,11 @@ Only retry operations that are safe to repeat.
 - **Lazy sequences** are enumerated once, up front; they are never touched by two threads.
 - Needs only FSharp.Core 8 (`task { }`), so no new dependency.
 
-## 6. Examples
+### 6. Examples
 
 Every snippet below has been compiled and run against the library, and the results in the comments are the ones it produced. Each example opens the namespaces it needs. Example 11 reuses `checkedDrop` from example 8.
 
-### 1. Creating `Returns` values
+#### 1. Creating `Returns` values
 
 ```fsharp
 open ROP
@@ -489,7 +494,7 @@ Returns.fail<int,string> "boom"                     // Failure ["boom"]
 Returns.failmany<int,string> ["e1"; "e2"]           // Failure ["e1"; "e2"]
 ```
 
-### 2. Sequential composition (`>>=`, `>=>`) — short-circuit on first failure
+#### 2. Sequential composition (`>>=`, `>=>`) — short-circuit on first failure
 
 ```fsharp
 open System
@@ -529,7 +534,7 @@ let pipeline = checkIsEven >=> checkIsNegative >=> checkIsLargerThan10
 -11 |> pipeline    // Failure [IsNegativeValue; IsOdd]
 ```
 
-### 3. Parallel composition (`&&&`) — accumulate every failure
+#### 3. Parallel composition (`&&&`) — accumulate every failure
 
 ```fsharp
 open ROP
@@ -556,7 +561,7 @@ validateRequest { name = "Alice"; email = "good" }
 // Success ({ name = "Alice"; email = "good" }, [])
 ```
 
-### 4. Applicative construction (`<!>`, `<*>`) — validate constructor arguments independently
+#### 4. Applicative construction (`<!>`, `<*>`) — validate constructor arguments independently
 
 ```fsharp
 open ROP
@@ -575,7 +580,7 @@ create -10  20   // Failure ["x<0!"]
 create -10 -20   // Failure ["x<0!"; "y<0!"]   <-- both arguments' errors accumulated
 ```
 
-### 5. The `returns { }` computation expression — `let!` (sequential) vs `and!` (parallel)
+#### 5. The `returns { }` computation expression — `let!` (sequential) vs `and!` (parallel)
 
 ```fsharp
 open ROP
@@ -607,7 +612,7 @@ let bothFail : Returns<int,string> =
 // Failure ["e1"; "e2"]   <-- and! never short-circuits, unlike let!
 ```
 
-### 6. Record/property validation DSL (`Validation.fs`)
+#### 6. Record/property validation DSL (`Validation.fs`)
 
 ```fsharp
 open ROP.Validation
@@ -630,7 +635,7 @@ validatePerson { name = ""; age = 200; email = None }
 // -- every failing property reported at once, not just the first one.
 ```
 
-### 7. Standalone `Result`/`Option` extensions (no `Returns` involved)
+#### 7. Standalone `Result`/`Option` extensions (no `Returns` involved)
 
 ```fsharp
 // no `open` needed: the Result / Choice / Option additions are available automatically
@@ -648,7 +653,7 @@ let combined =
 Option.either (fun x -> string x) (fun () -> "none") (Some 42)   // "42"
 ```
 
-### 8. Post-conditions and recovery (`filter`, `filterWith`, `recover`)
+#### 8. Post-conditions and recovery (`filter`, `filterWith`, `recover`)
 
 `filter` turns a Success into a Failure when a check on its value fails. As with a failing `>>=` step, the warnings raised so far are kept, after the error. `filterWith` builds the error message from the value, and only when the check fails. `recover` goes the other way: it replaces a Failure with a fallback, and the fallback can say that it is one.
 
@@ -682,7 +687,7 @@ temperature "T2"   // Success (80.0, ["using design value 80.0: sensor T2 offlin
 
 Unlike `defaultValue`, which leaves the railway with a bare value, `recover` keeps the substitution visible to everything downstream.
 
-### 9. Where did it fail? Breadcrumbs with `withContextBy`
+#### 9. Where did it fail? Breadcrumbs with `withContextBy`
 
 `'TMessage` is generic, so the library can't prefix a label to it by itself. You say once how a context wraps a message, and every failure that passes through a labelled step gets wrapped:
 
@@ -712,7 +717,7 @@ march [ 12000.0; 8000.0; 1500.0; 900.0 ]
 
 The failure says what went wrong (`Re = 1500`) and where: node 2 of the tube-side march. Node 3 is never evaluated, because the march is fail-fast.
 
-### 10. The same warning 100 times: `dedupeWarnings` / `summariseWarnings`
+#### 10. The same warning 100 times: `dedupeWarnings` / `summariseWarnings`
 
 ```fsharp
 open ROP
@@ -735,7 +740,7 @@ profile |> Returns.summariseWarnings id
 
 `summariseWarnings` takes a key function. With a union message such as `Extrapolated of correlation * node`, grouping by the correlation alone collapses warnings that differ only in the node index.
 
-### 11. Testing with `ROP.Testing`
+#### 11. Testing with `ROP.Testing`
 
 These helpers work with any test framework: a mismatch raises a plain exception, and xUnit, NUnit and Expecto all report it as a failure. Below, Expecto:
 
@@ -770,9 +775,10 @@ Expected Success, but got Failure with 2 error(s):
   [2] U must be positive
 ```
 
-### 12. End to end: sizing a heat exchanger
+#### 12. End to end: sizing a heat exchanger
 
 This example uses every part of the library at once:
+
 - the inputs are validated **in parallel**, so every problem is reported together;
 - the calculation runs **sequentially**, raising warnings without stopping;
 - the result gets a **post-condition**;
@@ -852,13 +858,14 @@ report (design hot cold 0.01)
 ```
 
 Things to notice:
+
 - **Invalid inputs:** the third case reports all three bad inputs at once, even though they come from two different streams and a scalar.
 - **Warning order:** in the second case the warnings come out newest first, because `let!`/`>>=` put each later step's warnings in front.
 - **Calculation errors:** a temperature cross is a failure of the calculation itself, found only after the inputs have been accepted, so it stops the sequential part.
 
 A longer version, with layered and remapped error messages, is in [`examples/Examples.Returns.HeatExchanger.fsx`](https://github.com/GianFossi/ROP/blob/master/examples/Examples.Returns.HeatExchanger.fsx).
 
-## 7. Pitfalls
+### 7. Pitfalls
 
 Each pitfall below was found in real use or while testing this library.
 
@@ -884,9 +891,9 @@ Each pitfall below was found in real use or while testing this library.
 | 18 | A parallel/async traversal with a function that mutates shared state (a counter, a `Dictionary`, a `ResizeArray`) | data race: lost updates, corrupted collections. `Returns` itself is safe; your function is not | keep the function pure, or use `Interlocked`/`ConcurrentDictionary`; build the result from the returned `Returns`, not from side effects (§5.13) |
 | 19 | Expecting side effects of a parallel traversal in input order | logs and counters run in an unspecified order (only the **result** is in input order) | collect what you need in the returned values or warnings |
 
-## 8. Performance and zero-allocation paths
+### 8. Performance and zero-allocation paths
 
-### Zero-allocation paths
+#### Zero-allocation paths
 
 The full design note is [docs/ZERO-ALLOC.md](https://github.com/GianFossi/ROP/blob/master/docs/ZERO-ALLOC.md). In short:
 
@@ -941,15 +948,15 @@ For statistically sound timings, use the BenchmarkDotNet suite (add `--job short
 dotnet run -c Release --project Bench/Benchmarks --framework net8.0 -- --filter "*"
 ```
 
-### Load tests
+#### Load tests
 
 `Test/Performance.fs` measures realistic workloads, from 50,000 to 1,000,000 elements, against time and memory budgets. Each run prints its figures, so the test suite doubles as a benchmark. See [§11](#load-tests-time-and-memory-budgets).
 
 ---
 
-# Part II: Developing the library
+## Part II: Developing the library
 
-## 9. Prerequisites
+### 9. Prerequisites
 
 To **build, test, or reference** this library you need:
 
@@ -977,7 +984,7 @@ dotnet --list-sdks
 dotnet --list-runtimes  # should include Microsoft.NETCore.App 8.0.x and 10.0.x
 ```
 
-### What the PC administrator has to do
+#### What the PC administrator has to do
 
 On a locked-down corporate machine, the following steps typically require **administrator/elevated rights** and should be done once per machine:
 
@@ -995,7 +1002,7 @@ On a locked-down corporate machine, the following steps typically require **admi
 
 None of the day-to-day `dotnet build` / `dotnet test` / `dotnet pack` commands below require admin rights once the SDK is installed and network access is allowed.
 
-## 10. Repository structure
+### 10. Repository structure
 
 ```text
 ROP/
@@ -1046,7 +1053,7 @@ ROP/
     └── Program.fs             # Expecto test suite and entry point
 ```
 
-### Technology stack
+#### Technology stack
 
 - **Language**: F#
 - **Runtime**: .NET 8 LTS and .NET 10 (`TargetFrameworks: net8.0;net10.0`; `LangVersion` pinned per framework)
@@ -1054,16 +1061,16 @@ ROP/
 - **Tests**: Expecto (`Test/Test.fsproj`)
 - **Solution**: `ROP.sln`
 
-### Where to start reading the code
+#### Where to start reading the code
 
 1. `src/Returns.fs` — core type + operators + CE builder
 2. `src/Validation.fs` — validator DSL
 3. `examples/Examples.Returns.General.fsx` — quick mental model
 4. `Test/Program.fs` — behavior coverage and edge cases
 
-## 11. Build, run and test
+### 11. Build, run and test
 
-### Commands
+#### Commands
 
 From the repository root. Build and tests need no network access after the first restore.
 
@@ -1080,7 +1087,7 @@ dotnet run --project Test/Test.fsproj --framework net10.0
 dotnet run --project Test/Test.fsproj --framework net8.0 -- --filter "Returns - bind"
 ```
 
-### Test organization
+#### Test organization
 
 Tests are in `Test/` (Expecto) and grouped by behavior:
 
@@ -1098,7 +1105,7 @@ Tests are in `Test/` (Expecto) and grouped by behavior:
 
 The test entry point composes all test lists into a single `All Tests` suite.
 
-### Warnings and example scripts
+#### Warnings and example scripts
 
 XML documentation warnings (3390) are enabled in the library, test and benchmark projects, and warnings are errors on CI (`CI=true` reproduces it locally). CI also runs every script in `examples/` with warnings as errors:
 
@@ -1107,7 +1114,7 @@ dotnet build src/ROP.fsproj -c Debug -f net8.0      # needed by Examples.Returns
 dotnet fsi --warnon:3390 --warnaserror+ examples/Examples.Returns.General.fsx
 ```
 
-### Load tests (time and memory budgets)
+#### Load tests (time and memory budgets)
 
 `Test/Performance.fs` runs intensive, realistic workloads and checks both the result and the cost:
 
@@ -1121,6 +1128,7 @@ dotnet fsi --warnon:3390 --warnaserror+ examples/Examples.Returns.General.fsx
 | Linearity guards | n and 2n | bytes per item must not grow with size, which catches accidental O(n²) |
 
 Each scenario has a **`PerfBudget`** with two limits:
+
 - `MaxMilliseconds`: the wall-clock time of the measured run;
 - `MaxBytesPerItem`: the bytes allocated per processed item, with separate values for Debug and Release builds.
 
@@ -1139,11 +1147,11 @@ There is also a 1M-node `foldSteps` march. Two environment variables control the
 
 Memory budgets are never scaled. Allocations are deterministic, and identical on net8.0 and net10.0, so exceeding one means the code changed, not the machine.
 
-## 12. Publishing
+### 12. Publishing
 
-### Publishing to NuGet.org
+#### Publishing to NuGet.org
 
-#### Option A — Automated, via GitHub Actions (recommended)
+##### Option A — Automated, via GitHub Actions (recommended)
 
 `.github/workflows/publish.yml` builds, tests, packs, and pushes the package whenever a tag matching `v*` or `V*` is pushed, then also creates a GitHub Release with the `.nupkg` and a zipped DLL attached.
 
@@ -1175,7 +1183,7 @@ Pushing the tag triggers the workflow, which:
 4. Trades the job's GitHub OIDC token for a short-lived NuGet API key, then pushes to `https://api.nuget.org/v3/index.json` with `--skip-duplicate`.
 5. Publishes a GitHub Release for the tag with the `.nupkg` and a `ROP-1.2.3-dll.zip` (containing `ROP.dll` + `ROP.xml`) attached.
 
-#### Option B — Manual publish from your own PC
+##### Option B — Manual publish from your own PC
 
 Trusted Publishing currently only covers GitHub Actions — publishing from the command line still needs a classic API key from nuget.org (your account → *API Keys*).
 
@@ -1198,11 +1206,11 @@ dotnet nuget push ./nupkgs/Ganfoss.ROP.1.2.3.nupkg `
 
 > On Windows PowerShell, replace the trailing `` ` `` line continuations with a single line, or use PowerShell's backtick as shown; on bash/macOS/Linux use `\` instead.
 
-### Publishing / consuming locally (no NuGet.org involved)
+#### Publishing / consuming locally (no NuGet.org involved)
 
 Useful while developing the library alongside a consuming project, or on a machine without NuGet.org access.
 
-#### Option 1 — Direct project reference (fastest, for active development)
+##### Option 1 — Direct project reference (fastest, for active development)
 
 From the consuming project:
 
@@ -1212,7 +1220,7 @@ dotnet add reference ../path/to/ROP/src/ROP.fsproj
 
 Changes to the library are picked up on the next build — no packing/publishing step at all.
 
-#### Option 2 — A local NuGet folder feed
+##### Option 2 — A local NuGet folder feed
 
 1. Pack the library into a local folder instead of pushing anywhere:
 
@@ -1234,7 +1242,7 @@ Changes to the library are picked up on the next build — no packing/publishing
 
 Re-run step 1 with a bumped version (NuGet caches by version number, so reusing the same version after a rebuild won't pick up new bits) whenever you want the consumer to see local changes.
 
-#### Option 3 — Seed your local NuGet cache directly
+##### Option 3 — Seed your local NuGet cache directly
 
 If you'd rather not maintain a folder feed, you can drop the packed `.nupkg` straight into your user-wide NuGet cache so it resolves like any restored package:
 
@@ -1244,20 +1252,21 @@ dotnet nuget push ./nupkgs/Ganfoss.ROP.0.0.1-local.nupkg --source %USERPROFILE%\
 
 (On Windows the cache is `%USERPROFILE%\.nuget\packages`; on macOS/Linux it's `~/.nuget/packages`.) This requires no admin rights — it's entirely within your user profile.
 
-### The README on NuGet
+#### The README on NuGet
 
 This file is packed into the NuGet package (`PackageReadmeFile` in `src/ROP.fsproj`), so nuget.org shows it on the package page. Keep it self-contained:
+
 - **Links:** link to repository files with absolute `https://github.com/GianFossi/ROP/blob/master/...` URLs, because relative paths do not resolve on nuget.org.
 - **Markup:** use no raw HTML.
 - **Images:** only images from hosts nuget.org trusts, such as `img.shields.io` and `github.com` badges.
 
 ---
 
-# Part III: Project
+## Part III: Project
 
-## 13. TODO and future developments
+### 13. TODO and future developments
 
-### Next minor releases (1.x, additive only)
+#### Next minor releases (1.x, additive only)
 
 - [x] **Async validation: collections and cancellation.** `eachItemWithAsync` and a cancellation token that reaches the property checks (`...Ct` operations). *Done in 1.3.0.* Still open: the same for the `required/unrequired` union operations (only the property, option and record forms have a `...Ct` version).
 - [x] **Per-item timeout and `retry` with backoff** (`ReturnsTask.withTimeout`, `retry`). *Done in 1.3.0.*
@@ -1267,7 +1276,7 @@ This file is packed into the NuGet package (`PackageReadmeFile` in `src/ROP.fspr
 - [x] **BenchmarkDotNet suite in CI:** `Bench/Benchmarks`, run weekly and on demand by `.github/workflows/benchmarks.yml`, reports kept as artifacts. *Done in 1.3.0.*
 - [ ] **Repository clean-up:** remove or move the obsolete files (`src/Validate (OBSOLETE).fs`; the old installer project `Setup/` has been removed). The `.fsx` examples were renamed, moved to `examples/` and are now checked by CI.
 
-### Version 3.0 (breaking changes, planned together)
+#### Version 3.0 (breaking changes, planned together)
 
 - [ ] **Replace `'TMessage list` with a dedicated message collection.** Today's lists force every append to the end (`warnIf`, `&&&`, `apply`) to copy the whole list, which causes the quadratic pitfalls, and they make traversals accumulate in reverse and reverse again. A dedicated `Messages<'M>` type would fix this. Two candidates:
   - a small **rope or chunked tree**, with O(1) append and concat, materialized in order only when read;
@@ -1288,9 +1297,9 @@ This file is packed into the NuGet package (`PackageReadmeFile` in `src/ROP.fspr
 
 Contributions and discussion: <https://github.com/GianFossi/ROP/issues>.
 
-## 14. Changelog
+### 14. Changelog
 
-### 2.0.0
+#### 2.0.0
 
 - New: `Result.traverseList`, `sequenceList`, `traverseListAll`, `require`; `Option.traverseList`, `sequenceList`, `ofString`.
 
@@ -1303,7 +1312,7 @@ Contributions and discussion: <https://github.com/GianFossi/ROP/issues>.
 - A [user manual](https://github.com/GianFossi/ROP/blob/master/docs/MANUAL.md) whose examples are executed by CI.
 - The unused Visual Studio installer project (`Setup/`) has been removed.
 
-### 1.3.0
+#### 1.3.0
 
 This release only adds; code written against 1.2.x compiles unchanged.
 
@@ -1333,7 +1342,7 @@ This release only adds; code written against 1.2.x compiles unchanged.
 - More than 120 new tests (more than 520 in total, including 18 FsCheck properties), run on `net8.0` and `net10.0`. The concurrency tests compare every function with its sequential version on every shape of `Returns`, with several degrees of parallelism, and repeat randomized stress runs (they were also run on a single core).
 - The NuGet package now declares the FSharp.Core floor per target framework: `net8.0` requires FSharp.Core **8.0.100** (it used to inherit the SDK's 10.0.115, forcing it on .NET 8 projects), `net10.0` requires 10.0.100. The `net8.0` tests run against FSharp.Core 8.0.100.
 
-### 1.2.0
+#### 1.2.0
 
 This release only adds; code written against 1.1.x compiles unchanged.
 
@@ -1345,7 +1354,7 @@ This release only adds; code written against 1.1.x compiles unchanged.
 - Load tests with time and memory budgets are new; see [§11](#load-tests-time-and-memory-budgets).
 - There are 98 more tests (387 in total). They include coverage for the `Result` extensions (`map2`–`map4`, `mapError`, `flatten`, `merge`, `zip`, `partition`, `fold`, `foldList`, the tee functions, `compose`, `protect`), `Returns.log`, and complex-object integration scenarios.
 
-### 1.1.0
+#### 1.1.0
 
 This release only adds; code written against 1.0.x compiles unchanged.
 
@@ -1361,13 +1370,14 @@ This release only adds; code written against 1.0.x compiles unchanged.
   - Validating a valid record with the `Validation` DSL allocates about 20× less and runs about 6× faster.
   - See [§8](#8-performance-and-zero-allocation-paths).
 
-### 1.0.2 and earlier
+#### 1.0.2 and earlier
 
 The first public releases: the `Returns` type and its combinators, the `returns { }` builder with `and!`, the validation DSL, and the `Result`/`Choice`/`Option` extensions. Multi-targeting of `net8.0` and `net10.0` arrived in 1.0.2. The full history is in the [GitHub releases](https://github.com/GianFossi/ROP/releases).
 
-## 15. License
+### 15. License
 
 Ganfoss.ROP is released under the **[PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0)** (see [LICENSE](https://github.com/GianFossi/ROP/blob/master/LICENSE)):
+
 - **Allowed:** use, modification and redistribution for any noncommercial purpose. That includes personal use, research, education, and use by noncommercial organizations such as charities, educational and public research institutions, and government bodies.
 - **Not covered:** commercial use.
 

@@ -35,7 +35,7 @@ The library and test project multi-target `net8.0` (LTS) and `net10.0`, so comma
 
 **Warnings:** XML documentation warnings (3390) are enabled in the library, test and benchmark projects and are errors on CI. CI also runs every `.fsx` with `dotnet fsi --warnon:3390 --warnaserror+`.
 
-**Automatic opening:** the `Result`/`Choice`/`Option` modules are in `ROP.Extensions`, which `src/AutoOpen.fs` opens in referencing projects, so do not add there a name FSharp.Core already has. Intended API removals are listed in `src/CompatibilitySuppressions.xml`.
+**Automatic opening:** the `Result`/`Choice`/`Option` modules are in `ROP.Extensions`, which `src/AutoOpen.fs` opens in referencing projects, so do not add there a name FSharp.Core already has. An intended API removal needs `src/CompatibilitySuppressions.xml` (`dotnet pack -p:ApiCompatGenerateSuppressionFile=true`); delete it once the baseline includes the removal.
 
 **Layout:** the library is in `src/`, the example scripts in `examples/`, tests in `Test/`, benchmarks in `Bench/`.
 
