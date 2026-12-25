@@ -20,6 +20,7 @@
 // 08/12/2026: Completed the XML documentation (summary, parameters and return value).
 // 08/12/2026: v3: messages kept in a Messages collection; warnings are chronological in every combinator.
 // 09/12/2026: Loops build their lists in order with ListCollector: no reversed copy, faster when there are no messages.
+// 25/12/2026: bind uses its continuation once: the code of a returns { } block no longer doubles at every let!.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -146,6 +147,16 @@ module ReturnsCases =
     let failureAfter (earlier: Messages<'TMessage>) (first: 'TMessage) (rest: Messages<'TMessage>) : Returns<'TSuccess,'TMessage> =
         if earlier.IsEmpty then Failed (first, rest)
         else failureOf (Messages.append earlier (Messages.append (Messages.singleton first) rest))
+
+    /// <summary>Puts the warnings raised by the earlier steps before the messages of a result (chronological order).</summary>
+    /// <param name="earlier">The warnings raised before the result.</param>
+    /// <param name="returns">The result of the following step.</param>
+    /// <returns>The same case, with the earlier warnings first.</returns>
+    // Inline, so that the compiler can drop the intermediate result when it knows its case.
+    let inline returnsAfter (earlier: Messages<'TMessage>) (returns: Returns<'TSuccess,'TMessage>) : Returns<'TSuccess,'TMessage> =
+        match returns with
+        | Succeeded (value, later) -> Succeeded (value, Messages.append earlier later)
+        | Failed (first, rest) -> failureAfter earlier first rest
 
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
@@ -777,12 +788,14 @@ module Returns =
         // (bind sits on the hottest path of any pipeline); appendMessages returns the step's result as-is when there
         // are no warnings to fold in.
         match returns with
-        // The clean step first, matched on the case: the compiler can then drop the intermediate results.
-        | Succeeded (s, NoMessages) -> switchFunction s
+        // switchFunction must appear once: the builder inlines the rest of a returns { } block into it, so a second
+        // copy here would double the generated code at every let! (14 of them stopped the compiler with FS0193).
         | Succeeded (s, msgs) ->
-            match switchFunction s with
-            | Succeeded (value, later) -> Succeeded (value, Messages.append msgs later)
-            | Failed (first, rest) -> failureAfter msgs first rest
+            let next = switchFunction s
+            match msgs with
+            // A clean step adds nothing: the result of the next step is returned as-is, without a new object.
+            | NoMessages -> next
+            | _ -> returnsAfter msgs next
         | Failed (first, rest) -> Failed (first, rest)
 
     // -------------------------------------------------------------------------------------- //

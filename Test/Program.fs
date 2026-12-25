@@ -15,6 +15,7 @@
 // 08/12/2026: Standard file header and code comments.
 // 08/12/2026: The Result duplicate tests are replaced by AutoOpen.fs.
 // 09/12/2026: Completed the XML documentation of types and modules.
+// 25/12/2026: Registered the generated code size tests.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -3392,6 +3393,7 @@ let main argv =
             AutoOpenTests.autoOpenTests
             ExtensionsTests.extensionsTests
             MessagesTests.messagesTests
+            CodeSizeTests.codeSizeTests
             validationNullGuardTests
             returnsWarnIfLazyTests
             returnsPlainResultTests

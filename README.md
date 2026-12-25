@@ -12,7 +12,7 @@
 - test helpers;
 - stand-alone extensions for `Result`, `Choice` and `option`.
 
-**Current version: 3.0.0** (see the [Changelog](#14-changelog)). It targets .NET 8 (LTS) and .NET 10, and is released under the PolyForm Noncommercial License 1.0.0 (see [License](#15-license)).
+**Current version: 3.0.1** (see the [Changelog](#14-changelog)). It targets .NET 8 (LTS) and .NET 10, and is released under the PolyForm Noncommercial License 1.0.0 (see [License](#15-license)).
 
 This README is also the **user manual**:
 
@@ -61,7 +61,7 @@ dotnet add package Ganfoss.ROP
 or, in a project file:
 
 ```xml
-<PackageReference Include="Ganfoss.ROP" Version="3.0.0" />
+<PackageReference Include="Ganfoss.ROP" Version="3.0.1" />
 ```
 
 The `Result`, `Choice` and `Option` additions (namespace `ROP.Extensions`) are **opened automatically** in every project that references the package: they appear next to the FSharp.Core functions with no `open`. Everything else must be opened:
@@ -1297,6 +1297,12 @@ This file is packed into the NuGet package (`PackageReadmeFile` in `src/ROP.fspr
 Contributions and discussion: <https://github.com/GianFossi/ROP/issues>.
 
 ### 14. Changelog
+
+#### 3.0.1
+
+Fixed: the code generated for a `returns { }` block doubled at every `let!`/`do!`, because `Returns.bind` used its continuation twice and the builder inlines it. Compilation slowed down and the DLL grew: 14 `let!` gave a 5 MB assembly, or stopped the compiler with `FS0193`. The size is now linear in the number of steps. Values, message order and allocations do not change. **Recompile the projects that use ROP** to get the smaller code.
+
+Added: `returnsAfter`, the counterpart of `failureAfter` for any result.
 
 #### 3.0.0
 
