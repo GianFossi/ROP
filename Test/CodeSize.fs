@@ -2,7 +2,7 @@
 // ****************************************************************************************************** //
 // Author:   G.L. Anfossi (Gian-Luca Anfossi).
 // Date:     25/12/2026
-// Purpose:  Guards the size of the code generated for returns { } blocks: it must grow linearly with the let! count.
+// Purpose:  Guards the code generated for returns { } blocks: linear size in the let! count, and tail calls.
 //
 // REVISIONS:
 //
@@ -57,6 +57,27 @@ module Ten =
         return x0 + x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10
     }
 
+/// <summary>Clean step for the recursion tests: whether it warns or fails is known only at run time.</summary>
+/// <param name="x">Input.</param>
+/// <returns>x - 1; a warning for -1, a Failure below.</returns>
+let private down (x: int) : Returns<int,int> =
+    if x < -1 then Returns.fail x elif x = -1 then Returns.warn x x else Returns.ok (x - 1)
+
+/// <summary>Counts down to zero, calling itself with return!.</summary>
+/// <param name="n">Number of steps.</param>
+/// <returns>Zero.</returns>
+let rec countDown (n: int) : Returns<int,int> =
+    returns {
+        let! next = down n
+        if next = 0 then return 0 else return! countDown next
+    }
+
+/// <summary>Counts down to zero, calling itself inside bind.</summary>
+/// <param name="n">Number of steps.</param>
+/// <returns>Zero.</returns>
+let rec countDownBind (n: int) : Returns<int,int> =
+    down n |> Returns.bind (fun next -> if next = 0 then Returns.ok 0 else countDownBind next)
+
 /// <summary>Bytes of IL in a type and in its nested types (closures are nested types).</summary>
 /// <param name="t">The type.</param>
 /// <returns>The size in bytes.</returns>
@@ -89,4 +110,13 @@ let codeSizeTests =
                 Expect.equal value (List.sum [ 1 .. 11 ]) "value"
                 Expect.equal warnings [ 1 .. 10 ] "warnings, oldest first"
             | Failure errors -> failtestf "unexpected failure: %A" errors
+
+// The compiler emits tail calls in Release only.
+#if !DEBUG
+        testCase "deep recursion through let! does not overflow the stack" <| fun () ->
+            Expect.equal (countDown 1_000_000) (Returns.ok 0) "result"
+
+        testCase "deep recursion through bind does not overflow the stack" <| fun () ->
+            Expect.equal (countDownBind 1_000_000) (Returns.ok 0) "result"
+#endif
     ]

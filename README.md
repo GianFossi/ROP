@@ -1300,9 +1300,9 @@ Contributions and discussion: <https://github.com/GianFossi/ROP/issues>.
 
 #### 3.0.1
 
-Fixed: the code generated for a `returns { }` block doubled at every `let!`/`do!`, because `Returns.bind` used its continuation twice and the builder inlines it. Compilation slowed down and the DLL grew: 14 `let!` gave a 5 MB assembly, or stopped the compiler with `FS0193`. The size is now linear in the number of steps. Values, message order and allocations do not change. **Recompile the projects that use ROP** to get the smaller code.
+Fixed: the code generated for a `returns { }` block doubled at every `let!`/`do!`, because the builder forced the rest of the block to be inlined in the two places where `Returns.bind` calls it. Compilation slowed down and the DLL grew: 14 `let!` gave a 5 MB assembly, or stopped the compiler with `FS0193`. The size is now linear in the number of steps. Values, message order and, in Release, allocations do not change. **Recompile the projects that use ROP** to get the smaller code.
 
-Added: `returnsAfter`, the counterpart of `failureAfter` for any result.
+Note: in Release, a function that calls itself with `return!` still runs in constant stack space while its steps raise no warnings. In Debug the F# compiler does not emit tail calls, so very deep recursion (about a million calls) overflows the stack there; for long loops use `Returns.foldSteps` or a `for` loop in `returns { }`.
 
 #### 3.0.0
 

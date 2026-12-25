@@ -603,7 +603,6 @@ Every public function and builder operation, generated from the code by [`Genera
 | `errorsOf` | `returns: Returns<'TSuccess,'TMessage>`<br>`-> Messages<'TMessage>` | `returns`: The input. | The errors; empty for a Success. | The errors of a Failure as a collection. |
 | `failureOf` | `errors: Messages<'TMessage>`<br>`-> Returns<'TSuccess,'TMessage>` | `errors`: The errors: at least one. | The Failure. | Builds a Failure from a collection of errors. |
 | `failureAfter` | `earlier: Messages<'TMessage>`<br>`first: 'TMessage`<br>`rest: Messages<'TMessage>`<br>`-> Returns<'TSuccess,'TMessage>` | `earlier`: The warnings raised before the failure.<br>`first`: The first error.<br>`rest`: The following errors. | The Failure holding the earlier warnings, then the errors. | Builds a Failure whose errors follow the warnings raised before it (chronological order). |
-| `returnsAfter` | `earlier: Messages<'TMessage>`<br>`returns: Returns<'TSuccess,'TMessage>`<br>`-> Returns<'TSuccess,'TMessage>` | `earlier`: The warnings raised before the result.<br>`returns`: The result of the following step. | The same case, with the earlier warnings first. | Puts the warnings raised by the earlier steps before the messages of a result (chronological order). |
 
 ### `Returns`
 
