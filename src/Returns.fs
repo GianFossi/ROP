@@ -20,6 +20,7 @@
 // 08/12/2026: Completed the XML documentation (summary, parameters and return value).
 // 08/12/2026: v3: messages kept in a Messages collection; warnings are chronological in every combinator.
 // 09/12/2026: Loops build their lists in order with ListCollector: no reversed copy, faster when there are no messages.
+// 25/12/2026: Bind and Combine no longer force the inlining of their continuation, which doubled the code at every let!.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -1762,13 +1763,16 @@ type ReturnsBuilder() =
     /// <returns><paramref name="source"/>, unchanged.</returns>
     member inline _.Source(source: seq<'T>) : seq<'T> = source
 
-    // Inline (with InlineIfLambda) so that the continuation lambda the compiler generates for each `let!` is
-    // inlined at the use site instead of being allocated as a closure on every run of the CE.
+    // The members are inline, with InlineIfLambda where the function is used once, so that the lambdas the compiler
+    // generates are inlined at the use site instead of being allocated as closures on every run of the CE.
+    // Not on Bind and Combine: Returns.bind calls the continuation in two places, and forcing it inline copied the rest of
+    // the block twice at every let! (14 of them stopped the compiler with FS0193). The compiler still inlines short ones.
+    // bind keeps both calls, because the one of a step without warnings must stay a tail call (deep recursion).
     /// <summary>Implements <c>let! x = m in ...</c>: sequential (short-circuiting) binding.</summary>
     /// <param name="m">The <c>Returns</c> value being bound.</param>
     /// <param name="f">The continuation to run with the unwrapped Success value.</param>
     /// <returns>The result of <c>Returns.bind f m</c>.</returns>
-    member inline _.Bind(m: Returns<'T,'M>, [<InlineIfLambda>] f: 'T -> Returns<'U,'M>) : Returns<'U,'M> = Returns.bind f m
+    member inline _.Bind(m: Returns<'T,'M>, f: 'T -> Returns<'U,'M>) : Returns<'U,'M> = Returns.bind f m
 
     /// <summary>Implements <c>let! x = m in return f x</c> as a single step (used by the compiler as an optimization of Bind+Return).</summary>
     /// <param name="x">The <c>Returns</c> value being bound.</param>
@@ -1831,7 +1835,7 @@ type ReturnsBuilder() =
     /// <param name="a">The first (unit-typed) computation to run.</param>
     /// <param name="b">The continuation to run if <paramref name="a"/> succeeded.</param>
     /// <returns>The result of <c>Returns.bind b a</c>.</returns>
-    member inline _.Combine (a: Returns<unit,'M>, [<InlineIfLambda>] b: unit -> Returns<'T,'M>) : Returns<'T,'M> = Returns.bind b a
+    member inline _.Combine (a: Returns<unit,'M>, b: unit -> Returns<'T,'M>) : Returns<'T,'M> = Returns.bind b a
 
     /// <summary>Delays evaluation of a CE block's body until it is actually run, as required by the CE machinery.</summary>
     /// <param name="f">The thunk wrapping the delayed computation.</param>

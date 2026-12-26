@@ -15,6 +15,7 @@
     <Compile Include="AutoOpen.fs" />
     <Compile Include="Extensions.fs" />
     <Compile Include="MessagesTests.fs" />
+    <Compile Include="CodeSize.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
 
