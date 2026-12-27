@@ -43,6 +43,7 @@ let private readResults (directory: string) =
 /// <param name="update">True to rewrite the baseline.</param>
 /// <returns>Exit code: 0 ok, 1 regression or missing benchmark, 2 no report.</returns>
 let private run (directory: string) (baselineFile: string) (update: bool) =
+    // Allocated bytes per operation of every benchmark in the reports.
     let results = readResults directory
     if results.IsEmpty then
         eprintfn "No BenchmarkDotNet JSON report in %s" directory

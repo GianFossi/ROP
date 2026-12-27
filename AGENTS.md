@@ -37,7 +37,9 @@ The library and test project multi-target `net8.0` (LTS) and `net10.0`, so comma
 
 **Automatic opening:** the `Result`/`Choice`/`Option` modules are in `ROP.Extensions`, which `src/AutoOpen.fs` opens in referencing projects, so do not add there a name FSharp.Core already has. An intended API removal needs `src/CompatibilitySuppressions.xml` (`dotnet pack -p:ApiCompatGenerateSuppressionFile=true`); delete it once the baseline includes the removal.
 
-**Layout:** the library is in `src/`, the example scripts in `examples/`, tests in `Test/`, benchmarks in `Bench/`.
+**Layout:** the library is in `src/`, the example scripts in `examples/`, tests in `Test/`, benchmarks and stress scenarios in `Bench/`.
+
+**Testing campaign:** `docs/TESTING.md` describes the layers of testing and the stress campaign (`Bench/Stress`, outside `ROP.sln`: `dotnet run -c Release --project Bench/Stress --framework net8.0 -- scaling`, also `cost`, `retained`, `edges`, `deep <kind> <n>`, `fuzz`, `soak`). A bug found by a scenario becomes a test in `Test/`. **Geometry examples:** `examples/PressureVessels/` has nineteen scripts that validate pressure vessel components with the validation DSL (run by CI; they check dimensions, not design, and their code limits are to be verified against the edition in use).
 
 **Manual:** `docs/MANUAL.md` is the user manual; every `fsharp` block in it must be a self-contained script (checked by `dotnet fsi docs/CheckManual.fsx` after a Debug build of `src/`). Its "Function reference" chapter is generated from the XML comments: after changing the public API or its docs run `dotnet fsi docs/GenerateReference.fsx` (CI runs it with `--check`).
 

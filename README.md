@@ -12,7 +12,7 @@
 - test helpers;
 - stand-alone extensions for `Result`, `Choice` and `option`.
 
-**Current version: 3.0.0** (see the [Changelog](#14-changelog)). It targets .NET 8 (LTS) and .NET 10, and is released under the PolyForm Noncommercial License 1.0.0 (see [License](#15-license)).
+**Current version: 3.0.1** (see the [Changelog](#14-changelog)). It targets .NET 8 (LTS) and .NET 10, and is released under the PolyForm Noncommercial License 1.0.0 (see [License](#15-license)).
 
 This README is also the **user manual**:
 
@@ -48,6 +48,11 @@ New to the library? Start with the **[user manual](https://github.com/GianFossi/
 - [14. Changelog](#14-changelog)
 - [15. License](#15-license)
 
+### Appendices
+
+- [Appendix A. Testing campaign and results](#appendix-a-testing-campaign-and-results)
+- [Appendix B. Pressure vessel geometry examples](#appendix-b-pressure-vessel-geometry-examples)
+
 ---
 
 ## Part I: Using the library
@@ -61,7 +66,7 @@ dotnet add package Ganfoss.ROP
 or, in a project file:
 
 ```xml
-<PackageReference Include="Ganfoss.ROP" Version="3.0.0" />
+<PackageReference Include="Ganfoss.ROP" Version="3.0.1" />
 ```
 
 The `Result`, `Choice` and `Option` additions (namespace `ROP.Extensions`) are **opened automatically** in every project that references the package: they appear next to the FSharp.Core functions with no `open`. Everything else must be opened:
@@ -871,6 +876,8 @@ Things to notice:
 
 A longer version, with layered and remapped error messages, is in [`examples/Examples.Returns.HeatExchanger.fsx`](https://github.com/GianFossi/ROP/blob/master/examples/Examples.Returns.HeatExchanger.fsx).
 
+A second set of examples, nineteen scripts that validate the **geometry of pressure vessel components** (cylinders, cones, heads, flanges, gaskets, tubesheets, supports, linings), is in [`examples/PressureVessels`](https://github.com/GianFossi/ROP/blob/master/examples/PressureVessels/README.md) and described in [Appendix B](#appendix-b-pressure-vessel-geometry-examples).
+
 ### 7. Pitfalls
 
 Each pitfall below was found in real use or while testing this library.
@@ -896,6 +903,8 @@ Each pitfall below was found in real use or while testing this library.
 | 17 | An assembly compiled against 1.3.0 that calls `Result.isOk`, `defaultValue`, ... | `MissingMethodException`: ROP no longer contains those functions | recompile; the source does not change |
 | 18 | A parallel/async traversal with a function that mutates shared state (a counter, a `Dictionary`, a `ResizeArray`) | data race: lost updates, corrupted collections. `Returns` itself is safe; your function is not | keep the function pure, or use `Interlocked`/`ConcurrentDictionary`; build the result from the returned `Returns`, not from side effects (§5.13) |
 | 19 | Expecting side effects of a parallel traversal in input order | logs and counters run in an unspecified order (only the **result** is in input order) | collect what you need in the returned values or warnings |
+| 20 | A recursion through `returns { return! ... }` or `>>=` that warns at every level, or a recursive `returnsTask { return! ... }`, before 3.0.1 | stack overflow: the process died at about 14,000 levels (`returns`, 1 MB stack) or 500 (`returnsTask`) | upgrade to 3.0.1: the next step continues on a fresh stack. A very deep recursion is still better written as a loop (`for`, `foldSteps`) |
+| 21 | `match r with Success _ ...` or `Returns.successTee` at every step of a loop that accumulates warnings | quadratic: the list of warnings is rebuilt at each match (4,000 steps allocate 256 MB) | match `Succeeded`/`Failed`, test `hasWarnings`, or collect first and log once |
 
 ### 8. Performance and zero-allocation paths
 
@@ -1040,20 +1049,24 @@ ROP/
 │   ├── Examples.Returns.Validation.Series.fsx
 │   ├── Examples.Returns.Validation.Parallel.1.fsx
 │   ├── Examples.Returns.Validation.Parallel.2.fsx
-│   └── Examples.Validation.CylinderGeometry.fsx
+│   ├── Examples.Validation.CylinderGeometry.fsx
+│   └── PressureVessels/       # 19 scripts: geometry validation of pressure vessel components (Appendix B)
 ├── docs/
 │   ├── MANUAL.md              # user manual, organised by problem
 │   ├── CheckManual.fsx        # runs every F# block of the manual (CI)
 │   ├── GenerateReference.fsx  # writes the function reference of the manual (CI checks it)
+│   ├── TESTING.md             # the layers of testing, the 3.0.1 stress campaign, results and findings
 │   └── ZERO-ALLOC.md          # hot paths vs ROP: measured costs and the boundary
 ├── Bench/
 │   ├── AllocProbe/            # allocation probe backing ZERO-ALLOC.md (not in ROP.sln)
 │   ├── Benchmarks/            # BenchmarkDotNet suite (not in ROP.sln)
+│   ├── Stress/                # stress scenarios: scaling, cost, edge cases, deep recursion, fuzz, soak (not in ROP.sln)
 │   ├── CheckAllocations.fsx   # allocation regression gate
 │   └── allocations-*.json     # allocation baselines, one per target framework
 └── Test/
     ├── Test.fsproj
     ├── Concurrency.fs         # ReturnsParallel and ReturnsTask
+    ├── ConcurrencyLimits.fs   # limits: 1M steps, 100k chains, timeouts, retries
     ├── ValidationAsync.fs     # asynchronous validation DSL
     ├── Properties.fs          # FsCheck property tests
     ├── Performance.fs         # load tests with time and memory budgets
@@ -1112,6 +1125,8 @@ Tests are in `Test/` (Expecto) and grouped by behavior:
 
 The test entry point composes all test lists into a single `All Tests` suite.
 
+The tests are one layer of a larger campaign (documentation checks, load tests with budgets, the allocation gate, stress scenarios). [`docs/TESTING.md`](https://github.com/GianFossi/ROP/blob/master/docs/TESTING.md) describes every layer, how to run it, what a failure means, and the results of the 3.0.1 stress campaign; [Appendix A](#appendix-a-testing-campaign-and-results) summarises them.
+
 #### Warnings and example scripts
 
 XML documentation warnings (3390, and 3520 for a comment in a position where it is ignored) are enabled in the library, test and benchmark projects, and warnings are errors on CI (`CI=true` reproduces it locally). CI also runs every script in `examples/` with warnings as errors:
@@ -1119,6 +1134,15 @@ XML documentation warnings (3390, and 3520 for a comment in a position where it 
 ```bash
 dotnet build src/ROP.fsproj -c Debug -f net8.0      # needed by Examples.Returns.RecordPipeline.fsx
 dotnet fsi --warnon:3390 --warnaserror+ examples/Examples.Returns.General.fsx
+```
+
+#### Stress scenarios
+
+`Bench/Stress` (outside `ROP.sln`) holds the scenarios of the stress campaign. Each prints measurements and is not a gate; run it before a release and after a change to the core or the multitasking code:
+
+```bash
+dotnet run -c Release --project Bench/Stress --framework net8.0 -- scaling    # also: cost, retained, edges, fuzz [s], soak [s]
+dotnet run -c Release --project Bench/Stress --framework net8.0 -- deep warned 1000000   # in its own process: an overflow kills it
 ```
 
 #### Load tests (time and memory budgets)
@@ -1292,11 +1316,23 @@ This file is packed into the NuGet package (`PackageReadmeFile` in `src/ROP.fspr
 - [x] **Naming clean-up:** `isSuccess`, `warnMany`, `failMany`, `appendMessages`, parameter typos. *Done in 3.0.*
 - [x] **Validation DSL returns `Returns`.** *Done in 3.0.*
 - [x] **Remove the `Result.Extension` duplicates of FSharp.Core** and rename `ROP.Result.fold`. *Done, see the changelog.*
+- [ ] **C# facade** (additive, the F# API does not change): extension methods (`Map`, `Bind`, `Match`, `Tap`, `Ensure`, `WarnIf`), factories (`Returns.Ok`, `Warn`, `Fail`), LINQ query syntax, `Task` variants, and read access without F# types. See `TODO.md`.
 - [ ] **Review the `Choice` extensions**, which are rarely used, for removal or a separate package.
 
 Contributions and discussion: <https://github.com/GianFossi/ROP/issues>.
 
 ### 14. Changelog
+
+#### 3.0.1
+
+Fixed (found by the stress campaign of [Appendix A](#appendix-a-testing-campaign-and-results)):
+
+- `hasLengthOf`, `hasMinLengthOf` and `hasMaxLengthOf` raised `ArgumentNullException` on a `null` string or sequence; `eachItemWith` raised `NullReferenceException` on a `null` collection. They now return a `Failure` ("Must not be null"). `eachItemWithAsync` also fails on a `null` sequence, where it used to pass. If you relied on a `null` collection being valid, check it before.
+- A fail-fast parallel traversal lost the real error when a cancellation callback registered on the item's token threw: the caller got an `AggregateException` instead of the `Failure`. Exceptions of cancellation callbacks are now ignored.
+- Stack overflow, which kills the process, in a recursion through `returns { return! ... }` or `>>=` with a warning at every level (about 14,000 levels with a 1 MB stack), and in a recursive `returnsTask { return! ... }` whose steps complete synchronously (about 600 levels). When the stack runs short, the next step now continues on a fresh stack (`Returns.bind`: a thread with a 64 MB stack) or on the thread pool (`ReturnsTask.bind`). One million levels were tested.
+- `Returns.appendMessage` allocated 104 B per message instead of 40 B.
+
+Added: three public helpers of `Returns` that exist only because `bind` is inline (`applyOnFreshStack`, `bindOnFreshStack`, `hasStackRoom`; hidden from the editor, not part of the documented API); `[<InlineIfLambda>]` on the function of `Returns.bind` and `>>=` (no change of behaviour or allocations); the `Bench/Stress` project; `docs/TESTING.md`; the geometry examples of [Appendix B](#appendix-b-pressure-vessel-geometry-examples).
 
 #### 3.0.0
 
@@ -1395,3 +1431,98 @@ Ganfoss.ROP is released under the **[PolyForm Noncommercial License 1.0.0](https
 - **Not covered:** commercial use.
 
 The same license file ships inside the NuGet package.
+
+---
+
+## Appendix A. Testing campaign and results
+
+The library is tested in layers, from the cheapest to the most expensive. The complete description (how to run each layer, what a failure means, how to add a check) is in [`docs/TESTING.md`](https://github.com/GianFossi/ROP/blob/master/docs/TESTING.md).
+
+| Layer | What it catches |
+| --- | --- |
+| Documentation warnings as errors | malformed XML comments |
+| Unit tests (Expecto) | a combinator returns the wrong value or order of messages |
+| Property tests (FsCheck) | the functor, monad and applicative laws, and the parallel and asynchronous equivalences, on random inputs |
+| Concurrency tests | cancellation, timeout, retry, limits (1M steps, 100,000 chains) |
+| Load tests with budgets | time, bytes per item, and linearity (n against 2n) |
+| Allocation gate (BenchmarkDotNet) | an allocation regression in the hot paths (16 benchmarks, each target framework) |
+| Manual, reference and example scripts | documentation that does not compile or has drifted from the API |
+| Public API check | a breaking change against the last release |
+| **Stress campaign** (`Bench/Stress`) | scaling, crashes, null and extreme inputs, races, memory growth over time |
+
+### The stress campaign of 3.0.1
+
+Seven scenarios: `scaling` (17 workloads at n, 2n, 4n), `cost`, `retained`, `edges`, `deep` (recursion in its own process), `fuzz` (laws, rope against a list model, parallel against sequential) and `soak` (sustained concurrent load with failures, timeouts and cancellations).
+
+| Result (Windows 11 x64, 16 logical cores, Release, 27/12/2026) | net8.0 | net10.0 |
+| --- | --- | --- |
+| Unit, property, concurrency and load tests | 560 passed | 560 passed |
+| Allocation gate | 16 benchmarks, 0 problems | 16 benchmarks, 0 problems |
+| `fuzz`, 30 s: random cases, mismatches | 58,183, 0 | 60,912, 0 |
+| `soak`, 40 s: rounds, wrong results | 2,589, 0 | 2,588, 0 |
+| Live memory at the end of the soak | 0.17 MB | 0.14 MB |
+| Scaling: linear workloads | 15 of 17 | |
+| Recursion with a warning at every level, 1 MB stack | 1,000,000 levels (died at about 14,000 before 3.0.1) | |
+| Recursive `returnsTask`, synchronous steps | 100,000 levels (died at about 600 before 3.0.1) | |
+
+The first run, on Linux x64 with 2 cores (26/12/2026), found the problems below. Every one became a test, and the numbers above were measured after the fixes.
+
+| # | Finding | Status in 3.0.1 |
+| --- | --- | --- |
+| 1 | Length validators crashed on `null` | fixed: a `Failure` |
+| 2 | `eachItemWith` crashed on `null` | fixed: a `Failure` (also `eachItemWithAsync`) |
+| 3 | A fail-fast traversal could lose the real error | fixed |
+| 4 | Stack overflow in recursive `returnsTask { return! }` | fixed |
+| 5 | Stack overflow in recursive `returns { return! }` with warnings | fixed |
+| 6 | `appendMessage` used 104 B per message instead of 40 B | fixed |
+| 7 | Matching `Success`/`Failure` at every step of a warning loop is quadratic | documented (use `Succeeded`/`Failed`) |
+| 8 | The Debug test run failed an allocation budget | Debug budget raised |
+
+| Cost of a step (net8.0, Windows) | Time | Allocated |
+| --- | ---: | ---: |
+| `Result.bind` x3 (FSharp.Core) | 20.7 ns | 0 B |
+| `Returns >>=` x3 | 14.7 ns | 96 B |
+| `returns { let! }` x3 | 25.4 ns | 96 B |
+| `returnsTask { let! }` x2 | 228 ns | 456 B |
+| an exception thrown and caught | 3,661 ns | about 200 B |
+
+A message kept in a `Returns` costs 40 B. Allocation figures are deterministic; times come from a development PC and are indicative.
+
+**Limits of the campaign:** the first run used FSharp.Core 8.0.102 and 10.0.115 (not the pinned 8.0.100 and 10.0.100) and Expecto, FsCheck and Mono.Cecil built from source; package validation passed on Windows only; the Debug configuration was run on net8.0 only after the fixes; macOS was not tested.
+
+## Appendix B. Pressure vessel geometry examples
+
+[`examples/PressureVessels`](https://github.com/GianFossi/ROP/blob/master/examples/PressureVessels/README.md) holds nineteen runnable scripts that check the **geometry** of pressure vessel components with the validation DSL. Each defines the component as a record (a choice, such as the shape of a head, as a union whose cases carry the dimensions that type needs), builds a validator, and prints the outcome for a sound case and for broken ones:
+
+```text
+ASME, torispherical R = D, r = 10 %            => valid
+ASME, torispherical with small knuckle         => INVALID: Shape [knuckleRadius]
+EN 13445, crown above the outside diameter     => INVALID: Shape [crownRadius]
+ASME, 40 degrees                               => valid, warnings: AxialLength [halfAngle]
+```
+
+A **hard rule** (an impossible shape, a limit of the code) is an error; a **customary or recommended value** is a warning, which is what the `Returns` type tracks next to the success value.
+
+| Script | Component |
+| --- | --- |
+| `01.CylindersAndPipes` | cylinders (courses and circumferential welds, out-of-roundness) and pipes (wall after mill tolerance) |
+| `02.ConicalConcentric` | concentric cones: sharp, with knuckle and flare, intermediate welds, half apex angle |
+| `03.ConicalEccentric` | eccentric cones: offset, flat on side, angle of each side |
+| `04.ZForging` | transition with a welded flat bottom with a large opening ("Z" forging) |
+| `05.FlatHeadsWelded` | welded flat heads: integral, butt-welded, fillet-welded, single groove |
+| `06.FormedHeads` | hemispherical, semi-ellipsoidal and torispherical heads, with and without straight flange |
+| `07.PetalHeads` | petal heads: central spherical cap and petals along the edge |
+| `08.MainFlanges` | main flanges: no hub, straight, single and double slope hub; butt weld, slip-on, socket weld |
+| `09.Gaskets` | classic, lenticular, delta, welded with lips and with hollow lips |
+| `10.BoltedCovers` | main bolted covers, flat and dished |
+| `11.Tubesheets` | tubesheets: fixed, floating, U-tube; four tube layouts |
+| `12.ReinforcementRings` | reinforcement rings and the limit of reinforcement |
+| `13.SaddleSupports` | saddle supports |
+| `14.BracketSupports` | bracket supports |
+| `15.SkirtSupports` | skirt supports |
+| `16.LiquidLevels` | liquid levels inside, vertical and horizontal |
+| `17.InternalLiningClad` | internal lining: clad and weld overlay |
+| `18.InternalLiningRefractory` | internal lining: refractory layers, with the temperatures through the wall |
+| `19.ExternalInsulation` | external thermal insulation |
+
+**Read this before using them.** These scripts check dimensions; they are not a design calculation, they do not contain the text of the codes, and the sample dimensions are invented. Every limit is commented with the clause of ASME VIII-1, EN 13445-3 or TEMA it comes from, written from memory of the usual editions: check each one against the edition you design to. Some types (each sketch of the flat heads, each flange type of the codes) are modelled by the data they need and by their consistency, not clause by clause.

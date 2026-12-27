@@ -73,6 +73,7 @@ type Pipeline() =
 /// <summary>Cost of traversing collections with a switch function.</summary>
 [<MemoryDiagnoser>]
 type Traversals() =
+    // Inputs of the traversals, filled by the setup method before each benchmark.
     let mutable items : int list = []
     let mutable arr : int array = [||]
 
@@ -109,6 +110,7 @@ type Traversals() =
 /// <summary>Cost of collecting and post-processing warnings.</summary>
 [<MemoryDiagnoser>]
 type Warnings() =
+    // One thousand input values shared by every benchmark of the class.
     let items = List.init 1_000 id
 
     /// <summary>Monadic fold with occasional warnings.</summary>

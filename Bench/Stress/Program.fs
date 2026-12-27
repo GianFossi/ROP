@@ -1,4 +1,21 @@
-/// Stress tests for ROP: scaling, crashes, edge cases, concurrency fuzz, soak. Usage: Stress <scenario> [n]
+// ****************************************************************************************************** //
+// ****************************************************************************************************** //
+// Author:   G.L. Anfossi (Gian-Luca Anfossi).
+// Date:     27/12/2026
+// Purpose:  Stress scenarios for ROP (scaling, cost, retained memory, edge cases, deep recursion, fuzz, soak).
+//           The campaign they belong to is described in docs/TESTING.md.
+//
+// REVISIONS:
+//
+// 27/12/2026: Start (written during the 3.0.1 stress campaign, added to the repository).
+// ****************************************************************************************************** //
+// ****************************************************************************************************** //
+
+/// <summary>
+/// Stress tests for ROP. Usage: <c>dotnet run -c Release --project Bench/Stress --framework net8.0 -- &lt;scenario&gt; [n]</c>, with the scenario
+/// one of <c>scaling</c>, <c>cost</c>, <c>retained</c>, <c>edges</c>, <c>deep &lt;kind&gt; &lt;n&gt;</c>, <c>fuzz [seconds]</c>, <c>soak [seconds]</c>.
+/// Each scenario prints its measurements; nothing here is a pass/fail gate (the gates are in Test/ and Bench/CheckAllocations.fsx).
+/// </summary>
 module Stress
 open System
 open System.Diagnostics
@@ -8,9 +25,12 @@ open ROP
 open ROP.Returns.Operators
 open ROP.Validation
 
+/// <summary>The result type used by every scenario (int value, text messages).</summary>
 type R = Returns<int,string>
 
 /// <summary>Best time of 3 runs and bytes allocated by all threads.</summary>
+/// <param name="f">The workload.</param>
+/// <returns>The best time in milliseconds and the bytes allocated by the last run.</returns>
 let measure (f: unit -> 'a) =
     let mutable best, bytes = Double.MaxValue, 0L
     for _ in 1 .. 3 do
@@ -24,6 +44,9 @@ let measure (f: unit -> 'a) =
     best, bytes
 
 /// <summary>Runs at n, 2n, 4n: per-item cost constant = linear; doubling = quadratic.</summary>
+/// <param name="name">Label of the line printed.</param>
+/// <param name="n">The base size.</param>
+/// <param name="f">The workload, given a size.</param>
 let scale name n (f: int -> 'a) =
     f (n / 4) |> ignore
     let r = [ for k in [ n; 2 * n; 4 * n ] -> k, measure (fun () -> f k) ]
@@ -34,14 +57,23 @@ let scale name n (f: int -> 'a) =
         (r |> List.map (fun (k, (t, b)) -> sprintf "n=%d %.1fms %.1fMB" k t (float b / 1e6)) |> String.concat " ; ")
         growth tg (if growth > 2.5 then "<== QUADRATIC" else "")
 
+/// <summary>A right-nested chain of <paramref name="n"/> steps that each warn, the last one failing.</summary>
+/// <param name="n">Depth of the chain.</param>
+/// <returns>The Failure carrying every warning.</returns>
 let warnFail n = // right-nested: every step warns, the last fails
     let rec go i : R = if i = 0 then Returns.fail "end" else Returns.warn "w" i |> Returns.bind (fun _ -> go (i - 1))
     go n
+/// <summary>Like <c>warnFail</c>, but the last step succeeds.</summary>
+/// <param name="n">Depth of the chain.</param>
+/// <returns>The Success carrying every warning.</returns>
 let warnOk n =
     let rec go i : R = if i = 0 then Returns.ok 0 else Returns.warn "w" i |> Returns.bind (fun _ -> go (i - 1))
     go n
+/// <summary>Runs <paramref name="f"/> on a thread with a 1 GB stack, so the recursion scenarios measure memory and not the stack limit.</summary>
+/// <param name="f">The scenario body.</param>
 let onBigStack f = let t = Thread((fun () -> f ()), 1 <<< 30) in t.Start(); t.Join()
 
+/// <summary>Scaling: every scenario at n, 2n and 4n; the bytes per item must stay constant (linear). A growth above 2.5x is flagged QUADRATIC.</summary>
 let scaling () =
     onBigStack (fun () ->
         scale "warnIf in loop" 20000 (fun n -> let mutable r : R = Returns.ok 0 in (for _ in 1 .. n do r <- Returns.warnIf (fun _ -> true) "w" r); r)
@@ -121,11 +153,15 @@ let retained () =
     GC.KeepAlive r; GC.KeepAlive l
 
 /// <summary>Reports the outcome of an edge case.</summary>
+/// <param name="name">Label of the line printed.</param>
+/// <param name="f">The case; returns the text to print. Run on the pool with a 15 s limit, an exception is reported as the outcome.</param>
 let edge name (f: unit -> string) =
     let t = Task.Run(fun () -> try f () with e -> "EXN " + (match e with :? AggregateException as a -> "Aggregate/" + a.InnerException.GetType().Name + ": " + a.InnerException.Message | _ -> e.GetType().Name + ": " + e.Message))
     printfn "%-58s %s" name (if t.Wait 15000 then t.Result.Replace("\n", " ") else "HANG (>15 s)")
 
+/// <summary>The record validated by the null-handling edge cases.</summary>
 type Rec = { Name: string; Items: int list }
+/// <summary>Edge cases (null inputs, NaN, throwing cancellation callbacks, null tasks, limits): prints what each one does, never throws.</summary>
 let edges () =
     let ct = CancellationToken.None
     edge "null string with hasMaxLengthOf" (fun () -> let v = createValidatorFor<Rec>() { validate (fun r -> r.Name) [ hasMaxLengthOf 5 ] } in string (v { Name = null; Items = [] }))
@@ -212,6 +248,8 @@ let rec goYield i : Task<R> =
         else return! goYield (i - 1) }
 
 /// <summary>Deep recursion; run in its own process because an overflow kills it.</summary>
+/// <param name="what">Kind: clean, warned, taskrec, taskyield, taskfor, for or print.</param>
+/// <param name="n">Depth.</param>
 let deep what n =
     match what with
     | "clean" -> goClean n |> ignore
@@ -225,6 +263,7 @@ let deep what n =
     printfn "deep %s n=%d ok" what n
 
 /// <summary>Random inputs: laws, rope against a list model, parallel against sequential.</summary>
+/// <param name="seconds">How long to keep generating cases.</param>
 let fuzz seconds =
     let rnd = Random 12345
     let sw = Stopwatch.StartNew()
@@ -291,6 +330,9 @@ let soak seconds =
             next <- next + seconds / 5.0
     printfn "soak: %d rounds, %d wrong results, live=%.2f MB" rounds wrong (live ())
 
+/// <summary>Entry point: picks the scenario from the first argument.</summary>
+/// <param name="argv">Scenario name and its arguments.</param>
+/// <returns>0.</returns>
 [<EntryPoint>]
 let main argv =
     let arg i d = if argv.Length > i then argv.[i] else d

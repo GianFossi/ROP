@@ -1,6 +1,6 @@
 # ROP - TODO
 
-Baseline: 3.0.1, commit `3608c4e`. Stress results of 26/12/2026 on Linux x64, 2 cores, .NET 8.0.34 and 10.0.16.
+Baseline: 3.0.1 (the fixes below are in the tree, version 3.0.1), commit `3608c4e` was the one stressed. Stress results of 26/12/2026 on Linux x64, 2 cores, .NET 8.0.34 and 10.0.16.
 
 ## 1. C# facade (feature)
 
@@ -32,7 +32,19 @@ Additive only: the F# API does not change.
 
 - [x] **`appendMessage` uses 104 B per message instead of 40 B**: it goes through a temporary list. *Fixed in 617ba79.*
 - [x] **Matching `Success`/`Failure` inside a loop that accumulates warnings is quadratic**: the list is rebuilt at each match. 4,000 steps cost 257 MB and about 0.2 s. `successTee` has the same cost. *Documented (the patterns in `Returns.fs`, and now `successTee`): use `Succeeded`/`Failed` or `foldSteps`; the list is not cached.*
-- [ ] `returns { return! ... }` recursion **with warnings** overflows at about 14,400 (net8) / 20,800 (net10) levels with a 1 MB stack in Release, 1,600 in Debug. The 3.0.1 note mentions only about a million levels, for Debug.
+- [x] `returns { return! ... }` recursion **with warnings** overflowed at about 14,400 (net8) / 20,800 (net10) levels with a 1 MB stack in Release, 1,600 in Debug. *Fixed in 3.0.1: `Returns.bind` continues on a fresh stack when the current one runs short; one million levels tested. Details in `docs/TESTING.md`.*
+
+## 3b. Observations to decide (from `edges`, not changed)
+
+- [ ] A function that returns a null `Task` to `traverseArrayParallel` ends in a `TaskCanceledException` that hides the cause. Raise an `ArgumentNullException` that says so?
+- [ ] `isNotEqualTo nan` on `nan` is not a failure (IEEE: `nan <> nan`). Document it, or reject `nan` in the validators?
+
+## 3c. Examples
+
+- [x] Geometry validation examples for pressure vessel components: `examples/PressureVessels` (19 scripts), summarised in Appendix B of the README.
+- [ ] **Verify every code limit of those scripts against the editions in use** (ASME VIII-1, EN 13445-3, TEMA). They were written from memory and carry the clause in a comment; none was checked against the text.
+- [ ] Model clause by clause the types now modelled only by their data and consistency: every sketch of the flat heads (ASME UG-34, EN 13445-3 clause 10), every flange type, the tubesheets of ASME UHX.
+- [ ] Decide where a component model with these validators should live (the repository that owns the vessel model), and move them there.
 
 ## 4. Stress results
 
