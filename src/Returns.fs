@@ -1239,6 +1239,7 @@ module Returns =
     ///
     /// NOTE: the input <c>Returns</c> (result) containe is propagated unchanged.
     /// </summary>
+    /// <remarks>Do not call it at every step of a loop that accumulates warnings: each call reads the whole warning collection (cost quadratic in the steps). Collect first and log once, or match <c>Succeeded</c>/<c>Failed</c>.</remarks>
     /// <param name="successFunction">Side-effecting function invoked with (value, warnings) on Success; ignored on Failure.</param>
     /// <param name="returns">The input <c>Returns</c> (result) type.</param>
     /// <returns>The original <paramref name="returns"/>, unchanged.</returns>

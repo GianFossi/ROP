@@ -75,13 +75,17 @@ module ReturnsTask =
     /// <summary>Asynchronous <c>Returns.bind</c>: the continuation runs only if the first step is a Success; its warnings are merged exactly as <c>Returns.bind</c> does.</summary>
     /// <param name="switchFunction">The asynchronous next step.</param>
     /// <param name="source">The task of the first step.</param>
-    /// <returns>A task of the bound result.</returns>
+    /// <returns>A task of the bound result. When steps that all complete synchronously nest deeply (recursive <c>return!</c>) and the stack runs short, the chain continues on a thread-pool thread instead of overflowing the stack.</returns>
     let bind (switchFunction: 'TSuccess1 -> Task<Returns<'TSuccess2,'TMessage>>) (source: Task<Returns<'TSuccess1,'TMessage>>) : Task<Returns<'TSuccess2,'TMessage>> =
         task {
             let! r = source
             match r with
             | Failed (first, rest) -> return Failed (first, rest)
             | Succeeded (x, _) ->
+                // Steps that complete synchronously nest on the call stack: when it runs short, continue on a
+                // thread-pool thread with a fresh stack instead of overflowing it (a recursive `return!` then just works).
+                if not (System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack()) then
+                    do! Task.Yield()
                 let! next = switchFunction x
                 // `bind` itself does the message merging, so the ordering rule cannot drift from the synchronous one.
                 return Returns.bind (fun _ -> next) r

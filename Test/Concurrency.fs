@@ -541,6 +541,21 @@ let returnsTaskCancellableTests =
             Expect.equal r (Failure [ "real error" ]) "the failure, not an AggregateException"
         }
 
+        test "recursive returnsTask { return! } with synchronous steps does not overflow a small stack" {
+            let rec go (i: int) : Task<Returns<int,string>> =
+                returnsTask {
+                    if i = 0 then return 0
+                    else
+                        let! x = (Returns.ok (i - 1) : Returns<int,string>)
+                        return! go x
+                }
+            let mutable outcome = Unchecked.defaultof<Returns<int,string>>
+            let t = Thread((fun () -> outcome <- go 200_000 |> await), 256 * 1024)
+            t.Start()
+            t.Join()
+            Expect.equal outcome (Returns.ok 0) "completed, no stack overflow"
+        }
+
         test "an item BELOW the deciding failure is never cancelled, whatever finishes first" {
             // index 5 fails at once; index 2 fails later. Indexes 0..2 must run to completion (3 and 4 may be cancelled by the failure at 2), so "e2" wins.
             let sawCancel = Array.zeroCreate<int> 6

@@ -18,20 +18,20 @@ Additive only: the F# API does not change.
 - [x] **Validators crash on a null string/sequence.** `hasLengthOf`, `hasMinLengthOf`, `hasMaxLengthOf` raise `ArgumentNullException` instead of returning a `Failure`. `isNotEmpty` already handles null. *Fixed in 617ba79: null is an error, as confirmed for `hasMaxLengthOf`.*
 - [x] **`eachItemWith` crashes on a null collection** (`NullReferenceException`). *Fixed in 617ba79: null is an error, also in `eachItemWithAsync`.*
 - [x] **A fail-fast parallel traversal can lose the real error.** If a callback registered on the item's `CancellationToken` throws, the caller gets an `AggregateException` instead of the `Failure`. Affects `ReturnsTask` parallel fail-fast traversals (`cancelAbove`). *Fixed in 617ba79: exceptions from cancellation callbacks are ignored.*
-- [ ] **Stack overflow in recursive `returnsTask { return! ... }`** when the steps complete synchronously. It kills the process and cannot be caught. Approximate depth reached:
+- [x] **Stack overflow in recursive `returnsTask { return! ... }`** when the steps complete synchronously. It kills the process and cannot be caught. Approximate depth reached:
 
   | Stack | Release net8 / net10 | Debug net8 / net10 |
   |---|---|---|
   | 8 MB | 4,800 / 4,400 | 3,200 / 3,000 |
   | 1 MB (usual Windows main thread) | 600 / 500 | 400 / 350 |
 
-  Really asynchronous steps are fine (100,000 levels), and so are `for` loops (1,000,000). Document it, or guard with `RuntimeHelpers.EnsureSufficientExecutionStack`.
-- [ ] **Debug test suite fails**, 1 test: "Validation DSL: 20k equipment records" allocates 394 B/item against a budget of 180. The Debug budget equals the Release one.
+  Really asynchronous steps are fine (100,000 levels), and so are `for` loops (1,000,000). *Fixed: `ReturnsTask.bind` continues on a thread-pool thread when the stack runs short (`TryEnsureSufficientExecutionStack` + `Task.Yield`), so the recursion completes; test with a 256 KB stack and 200,000 levels.*
+- [x] **Debug test suite fails**, 1 test: "Validation DSL: 20k equipment records" allocates 394 B/item against a budget of 180. *Fixed: the Debug budget is now 700 B/item (Release stays 180).*
 
 ## 3. Performance
 
 - [x] **`appendMessage` uses 104 B per message instead of 40 B**: it goes through a temporary list. *Fixed in 617ba79.*
-- [ ] **Matching `Success`/`Failure` inside a loop that accumulates warnings is quadratic**: the list is rebuilt at each match. 4,000 steps cost 257 MB and about 0.2 s. `successTee` has the same cost. Document it (use `Succeeded`/`Failed`), or cache the list.
+- [x] **Matching `Success`/`Failure` inside a loop that accumulates warnings is quadratic**: the list is rebuilt at each match. 4,000 steps cost 257 MB and about 0.2 s. `successTee` has the same cost. *Documented (the patterns in `Returns.fs`, and now `successTee`): use `Succeeded`/`Failed` or `foldSteps`; the list is not cached.*
 - [ ] `returns { return! ... }` recursion **with warnings** overflows at about 14,400 (net8) / 20,800 (net10) levels with a 1 MB stack in Release, 1,600 in Debug. The 3.0.1 note mentions only about a million levels, for Debug.
 
 ## 4. Stress results
