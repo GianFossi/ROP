@@ -135,7 +135,7 @@ In a loop that threads a state from one item to the next, use `foldSteps` (next 
 Two costs to know about when warnings pile up:
 
 - **Do not match `Success`/`Failure` at every step of a loop that accumulates warnings.** The match builds the list of warnings each time, so the cost grows with the square of the steps (4,000 steps allocate 256 MB). Match `Succeeded`/`Failed`, which build nothing, or test `Returns.hasWarnings`.
-- **A recursion that warns at every level is safe.** The next step is not a tail call when there are warnings to keep, so the recursion nests; since 3.0.1, when the stack runs short, `bind` continues on a fresh one. A million levels work. A very deep recursion is still clearer, and faster, as a loop.
+- **A recursion that warns at every level is safe.** The next step is not a tail call when there are warnings to keep, so the recursion nests; since 3.0.2, when the stack runs short, `bind` continues on a fresh one. A million levels work. A very deep recursion is still clearer, and faster, as a loop.
 
 ```fsharp
 open ROP

@@ -1,6 +1,6 @@
 # ROP - TODO
 
-Baseline: 3.0.1 (the fixes below are in the tree, version 3.0.1), commit `3608c4e` was the one stressed. Stress results of 26/12/2026 on Linux x64, 2 cores, .NET 8.0.34 and 10.0.16.
+Baseline: 3.0.1, commit `3608c4e` was the one stressed; the fixes below are in 3.0.2. Stress results of 26/12/2026 on Linux x64, 2 cores, .NET 8.0.34 and 10.0.16.
 
 ## 1. C# facade (feature)
 
@@ -32,7 +32,7 @@ Additive only: the F# API does not change.
 
 - [x] **`appendMessage` uses 104 B per message instead of 40 B**: it goes through a temporary list. *Fixed in 617ba79.*
 - [x] **Matching `Success`/`Failure` inside a loop that accumulates warnings is quadratic**: the list is rebuilt at each match. 4,000 steps cost 257 MB and about 0.2 s. `successTee` has the same cost. *Documented (the patterns in `Returns.fs`, and now `successTee`): use `Succeeded`/`Failed` or `foldSteps`; the list is not cached.*
-- [x] `returns { return! ... }` recursion **with warnings** overflowed at about 14,400 (net8) / 20,800 (net10) levels with a 1 MB stack in Release, 1,600 in Debug. *Fixed in 3.0.1: `Returns.bind` continues on a fresh stack when the current one runs short; one million levels tested. Details in `docs/TESTING.md`.*
+- [x] `returns { return! ... }` recursion **with warnings** overflowed at about 14,400 (net8) / 20,800 (net10) levels with a 1 MB stack in Release, 1,600 in Debug. *Fixed in 3.0.2: `Returns.bind` continues on a fresh stack when the current one runs short; one million levels tested. Details in `docs/TESTING.md`.*
 
 ## 3b. Observations from `edges` (both fixed)
 

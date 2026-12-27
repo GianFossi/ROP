@@ -12,7 +12,7 @@
 - test helpers;
 - stand-alone extensions for `Result`, `Choice` and `option`.
 
-**Current version: 3.0.1** (see the [Changelog](#14-changelog)). It targets .NET 8 (LTS) and .NET 10, and is released under the PolyForm Noncommercial License 1.0.0 (see [License](#15-license)).
+**Current version: 3.0.2** (see the [Changelog](#14-changelog)). It targets .NET 8 (LTS) and .NET 10, and is released under the PolyForm Noncommercial License 1.0.0 (see [License](#15-license)).
 
 This README is also the **user manual**:
 
@@ -66,7 +66,7 @@ dotnet add package Ganfoss.ROP
 or, in a project file:
 
 ```xml
-<PackageReference Include="Ganfoss.ROP" Version="3.0.1" />
+<PackageReference Include="Ganfoss.ROP" Version="3.0.2" />
 ```
 
 The `Result`, `Choice` and `Option` additions (namespace `ROP.Extensions`) are **opened automatically** in every project that references the package: they appear next to the FSharp.Core functions with no `open`. Everything else must be opened:
@@ -903,7 +903,7 @@ Each pitfall below was found in real use or while testing this library.
 | 17 | An assembly compiled against 1.3.0 that calls `Result.isOk`, `defaultValue`, ... | `MissingMethodException`: ROP no longer contains those functions | recompile; the source does not change |
 | 18 | A parallel/async traversal with a function that mutates shared state (a counter, a `Dictionary`, a `ResizeArray`) | data race: lost updates, corrupted collections. `Returns` itself is safe; your function is not | keep the function pure, or use `Interlocked`/`ConcurrentDictionary`; build the result from the returned `Returns`, not from side effects (§5.13) |
 | 19 | Expecting side effects of a parallel traversal in input order | logs and counters run in an unspecified order (only the **result** is in input order) | collect what you need in the returned values or warnings |
-| 20 | A recursion through `returns { return! ... }` or `>>=` that warns at every level, or a recursive `returnsTask { return! ... }`, before 3.0.1 | stack overflow: the process died at about 14,000 levels (`returns`, 1 MB stack) or 500 (`returnsTask`) | upgrade to 3.0.1: the next step continues on a fresh stack. A very deep recursion is still better written as a loop (`for`, `foldSteps`) |
+| 20 | A recursion through `returns { return! ... }` or `>>=` that warns at every level, or a recursive `returnsTask { return! ... }`, before 3.0.2 | stack overflow: the process died at about 14,000 levels (`returns`, 1 MB stack) or 500 (`returnsTask`) | upgrade to 3.0.2: the next step continues on a fresh stack. A very deep recursion is still better written as a loop (`for`, `foldSteps`) |
 | 21 | `match r with Success _ ...` or `Returns.successTee` at every step of a loop that accumulates warnings | quadratic: the list of warnings is rebuilt at each match (4,000 steps allocate 256 MB) | match `Succeeded`/`Failed`, test `hasWarnings`, or collect first and log once |
 
 ### 8. Performance and zero-allocation paths
@@ -1323,7 +1323,7 @@ Contributions and discussion: <https://github.com/GianFossi/ROP/issues>.
 
 ### 14. Changelog
 
-#### 3.0.1
+#### 3.0.2
 
 Fixed (found by the stress campaign of [Appendix A](#appendix-a-testing-campaign-and-results)):
 
@@ -1335,6 +1335,12 @@ Fixed (found by the stress campaign of [Appendix A](#appendix-a-testing-campaign
 - `isNotEqualTo nan` accepted a NaN (IEEE says `nan <> nan`) and `isEqualTo nan` rejected one. In both, a NaN now equals a NaN (`Validation.sameValue`); other types behave as before.
 
 Added: three public helpers of `Returns` that exist only because `bind` is inline (`applyOnFreshStack`, `bindOnFreshStack`, `hasStackRoom`; hidden from the editor, not part of the documented API); `[<InlineIfLambda>]` on the function of `Returns.bind` and `>>=` (no change of behaviour or allocations); the `Bench/Stress` project; `docs/TESTING.md`; the geometry examples of [Appendix B](#appendix-b-pressure-vessel-geometry-examples).
+
+#### 3.0.1
+
+Fixed: the code generated for a `returns { }` block doubled at every `let!`/`do!`, because the builder forced the rest of the block to be inlined in the two places where `Returns.bind` calls it. Compilation slowed down and the DLL grew: 14 `let!` gave a 5 MB assembly, or stopped the compiler with `FS0193`. The size is now linear in the number of steps. Values, message order and, in Release, allocations do not change. **Recompile the projects that use ROP** to get the smaller code.
+
+Note: in Release, a function that calls itself with `return!` still runs in constant stack space while its steps raise no warnings. In Debug the F# compiler does not emit tail calls, so very deep recursion (about a million calls) overflows the stack there; for long loops use `Returns.foldSteps` or a `for` loop in `returns { }`.
 
 #### 3.0.0
 
@@ -1458,18 +1464,18 @@ Seven scenarios: `scaling` (17 workloads at n, 2n, 4n), `cost`, `retained`, `edg
 
 | Result (Windows 11 x64, 16 logical cores, Release, 27/12/2026) | net8.0 | net10.0 |
 | --- | --- | --- |
-| Unit, property, concurrency and load tests | 562 passed | 562 passed |
+| Unit, property, concurrency and load tests | 566 passed | 566 passed |
 | Allocation gate | 16 benchmarks, 0 problems | 16 benchmarks, 0 problems |
 | `fuzz`, 30 s: random cases, mismatches | 58,183, 0 | 60,912, 0 |
 | `soak`, 40 s: rounds, wrong results | 2,589, 0 | 2,588, 0 |
 | Live memory at the end of the soak | 0.17 MB | 0.14 MB |
 | Scaling: linear workloads | 15 of 17 | |
-| Recursion with a warning at every level, 1 MB stack | 1,000,000 levels (died at about 14,000 before 3.0.1) | |
-| Recursive `returnsTask`, synchronous steps | 100,000 levels (died at about 600 before 3.0.1) | |
+| Recursion with a warning at every level, 1 MB stack | 1,000,000 levels (died at about 14,000 before 3.0.2) | |
+| Recursive `returnsTask`, synchronous steps | 100,000 levels (died at about 600 before 3.0.2) | |
 
 The first run, on Linux x64 with 2 cores (26/12/2026), found the problems below. Every one became a test, and the numbers above were measured after the fixes.
 
-| # | Finding | Status in 3.0.1 |
+| # | Finding | Status in 3.0.2 |
 | --- | --- | --- |
 | 1 | Length validators crashed on `null` | fixed: a `Failure` |
 | 2 | `eachItemWith` crashed on `null` | fixed: a `Failure` (also `eachItemWithAsync`) |

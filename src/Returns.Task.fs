@@ -14,7 +14,7 @@
 // 08/12/2026: Completed the XML documentation (summary, parameters and return value).
 // 09/12/2026: Loops build their lists in order with ListCollector: no reversed copy, faster when there are no messages.
 // 09/12/2026: retry with a zero base delay no longer fails from the 1026th attempt.
-// 27/12/2026: 3.0.1: bind continues on the thread pool when the stack runs short; exceptions of cancellation callbacks are ignored in fail-fast traversals.
+// 27/12/2026: 3.0.2: bind continues on the thread pool when the stack runs short; exceptions of cancellation callbacks are ignored in fail-fast traversals.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 

@@ -19,7 +19,7 @@
 // 08/12/2026: XML documentation warnings (3390) resolved.
 // 08/12/2026: Completed the XML documentation (summary, parameters and return value).
 // 08/12/2026: v3: validators return Returns<unit, ValidationItem>; ValidationState and the toReturns bridges removed.
-// 27/12/2026: 3.0.1: a null sequence is a Failure in hasLengthOf, hasMinLengthOf, hasMaxLengthOf, eachItemWith and eachItemWithAsync.
+// 27/12/2026: 3.0.2: a null sequence is a Failure in hasLengthOf, hasMinLengthOf, hasMaxLengthOf, eachItemWith and eachItemWithAsync.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
