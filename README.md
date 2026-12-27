@@ -1488,17 +1488,20 @@ The first run, on Linux x64 with 2 cores (26/12/2026), found the problems below.
 | 9 | A function returning a null `Task` ended in a `TaskCanceledException` that hid the cause | fixed: an `InvalidOperationException` that says so |
 | 10 | `isNotEqualTo nan` accepted a NaN | fixed: a NaN equals a NaN in `isEqualTo` and `isNotEqualTo` |
 
-| Cost of a step (net8.0, Windows) | Time | Allocated |
-| --- | ---: | ---: |
-| `Result.bind` x3 (FSharp.Core) | 20.7 ns | 0 B |
-| `Returns >>=` x3 | 14.7 ns | 96 B |
-| `returns { let! }` x3 | 25.4 ns | 96 B |
-| `returnsTask { let! }` x2 | 228 ns | 456 B |
-| an exception thrown and caught | 3,661 ns | about 200 B |
+| Cost per run (Windows, Release) | net8.0 time | net10.0 time | Allocated |
+| --- | ---: | ---: | ---: |
+| `Result.bind` x3 (FSharp.Core) | 20.9 ns | 1.4 ns | 0 B |
+| `Returns >>=` x3 | 16.0 ns | 12.9 ns | 96 B |
+| `returns { let! }` x3 | 25.8 ns | 19.4 ns | 96 B |
+| `Returns` failure short-circuit x3 | 14.3 ns | 18.5 ns | 96 B |
+| `returnsTask { let! }` x2 | 236 ns | 143 ns | 456 B |
+| exception thrown and caught | 3,667 ns | 1,196 ns | about 200 B |
+
+Checked again on 27/12/2026 after the release of 3.0.2 (Windows 11, 16 logical cores, Release): 566 tests passed on both frameworks, the load tests kept their budgets, and the `scaling` workloads grew exactly as before (15 of 17 linear, the two Success/Failure and `successTee` loops quadratic by design). Reference figures of the load tests (net8.0 / net10.0): `>>=` chain of 1M steps 36 / 35 ns per step and 96 B; `traverseList` of 1M elements 110 / 118 ns and 64 B; `foldSteps` over 1M nodes with a warning every other node 151 / 173 ns and 96 B; `Succeeded`/`Failed` matching 3.6 / 2.6 ns and 0 B per result; a validation DSL record 192 / 246 ns and 138 B. Memory kept: 40 B per message in the rope, 32 B in a list. On net10.0 `Result.bind` is probably inlined by the JIT, which most likely explains its 1.4 ns (not verified), so the comparison with `Returns` favours FSharp.Core more than on net8.0; the extra cost of a `Returns` step is its allocation (96 B for three steps), not its time.
 
 A message kept in a `Returns` costs 40 B. Allocation figures are deterministic; times come from a development PC and are indicative.
 
-**Limits of the campaign:** the first run used FSharp.Core 8.0.102 and 10.0.115 (not the pinned 8.0.100 and 10.0.100) and Expecto, FsCheck and Mono.Cecil built from source; package validation passed on Windows only; the fixes were not run on Linux after the last change (see `docs/TESTING.md`); macOS was not tested.
+**Limits of the campaign:** the first run used FSharp.Core 8.0.102 and 10.0.115 (not the pinned 8.0.100 and 10.0.100) and Expecto, FsCheck and Mono.Cecil built from source; the 3.0.2 build, tests (net8.0 and net10.0), example scripts and package validation also passed on the Linux CI runner, and the allocation gate on Linux (`benchmarks.yml`, run by hand on 27/12/2026); macOS was not tested.
 
 ## Appendix B. Pressure vessel geometry examples
 

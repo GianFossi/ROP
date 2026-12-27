@@ -107,18 +107,20 @@ The first run was done on Linux x64 (2 cores, .NET 8.0.34 and 10.0.16) on 26/12/
 | Live memory at the end of the soak | 0.17 MB | 0.14 MB |
 | Manual blocks run / failed (`CheckManual.fsx`) | 14 / 0 | |
 | Examples (`examples/*.fsx` and `examples/PressureVessels/*.fsx`, warnings as errors) | 9 + 19 run | |
-| Public API check (`dotnet pack`, baseline 3.0.0) | passed | |
+| Public API check (`dotnet pack`, baseline 3.0.1, then 3.0.2) | passed | |
 
 `scaling` (net8.0): 15 of the 17 workloads are linear (bytes per item grow by 1.00x when n quadruples, 0.94x to 1.00x). The other two, "warn and match `Success`/`Failure` at each step" and "warn and `successTee` at each step", grow by 3.97x (4,000 steps allocate 256 MB): the documented cost of the list patterns, see finding 7.
 
-| Cost per run (net8.0, Windows) | Time | Allocated |
-| --- | ---: | ---: |
-| `Result.bind` x3 (FSharp.Core) | 20.7 ns | 0 B |
-| `Returns >>=` x3 | 14.7 ns | 96 B |
-| `returns { let! }` x3 | 25.4 ns | 96 B |
-| `Returns` failure short-circuit x3 | 16.1 ns | 96 B |
-| `returnsTask { let! }` x2 | 228 ns | 456 B |
-| exception thrown and caught | 3,661 ns | about 200 B |
+| Cost per run (Windows, Release) | net8.0 time | net10.0 time | Allocated |
+| --- | ---: | ---: | ---: |
+| `Result.bind` x3 (FSharp.Core) | 20.9 ns | 1.4 ns | 0 B |
+| `Returns >>=` x3 | 16.0 ns | 12.9 ns | 96 B |
+| `returns { let! }` x3 | 25.8 ns | 19.4 ns | 96 B |
+| `Returns` failure short-circuit x3 | 14.3 ns | 18.5 ns | 96 B |
+| `returnsTask { let! }` x2 | 236 ns | 143 ns | 456 B |
+| exception thrown and caught | 3,667 ns | 1,196 ns | about 200 B |
+
+Checked again on 27/12/2026 after the release of 3.0.2 (Windows 11, 16 logical cores, Release): 566 tests passed on both frameworks, the load tests kept their budgets, and the `scaling` workloads grew exactly as before (15 of 17 linear, the two Success/Failure and `successTee` loops quadratic by design). Reference figures of the load tests (net8.0 / net10.0): `>>=` chain of 1M steps 36 / 35 ns per step and 96 B; `traverseList` of 1M elements 110 / 118 ns and 64 B; `foldSteps` over 1M nodes with a warning every other node 151 / 173 ns and 96 B; `Succeeded`/`Failed` matching 3.6 / 2.6 ns and 0 B per result; a validation DSL record 192 / 246 ns and 138 B. Memory kept: 40 B per message in the rope, 32 B in a list. On net10.0 `Result.bind` is probably inlined by the JIT, which most likely explains its 1.4 ns (not verified), so the comparison with `Returns` favours FSharp.Core more than on net8.0; the extra cost of a `Returns` step is its allocation (96 B for three steps), not its time.
 
 Memory kept: 40 B per message in the rope (32 B per message once turned into a list).
 
@@ -179,7 +181,7 @@ These came out of `edges` too. The first two were decided as bugs and fixed (fin
 ## 8. Limits of the campaign
 
 - The first run used FSharp.Core 8.0.102 and 10.0.115 instead of the pinned 8.0.100 and 10.0.100, and Expecto 10.2.1, FsCheck 2.16.6 and Mono.Cecil 0.11.5 built from their GitHub sources, because nuget.org was not reachable there.
-- Package validation: `dotnet pack` for 3.0.2 on Windows passed against the 3.0.1 baseline (the new public helpers and `InlineIfLambda` are additive). It was not run on Linux.
+- Package validation: `dotnet pack` for 3.0.2 on Windows passed against the 3.0.1 baseline (the new public helpers and `InlineIfLambda` are additive). It also passed on the Linux CI runner (PR #20), where the tests on net8.0 and net10.0, the example scripts and the `benchmarks.yml` allocation gate (run by hand) passed too.
 - The Windows results come from a development PC (16 logical cores), not from a shared CI runner; times are indicative and the allocation figures are the reliable ones.
 - The Linux results of section 5 (before the fixes) come from a 2-core shared machine.
 - Linux was not run after the fixes: the machine has no WSL or Docker. The first run (section 5, before the fixes) was on Linux; CI (`ubuntu-latest`) runs the build, the tests and the example scripts, and `benchmarks.yml` the allocation gate. macOS was not tested.
