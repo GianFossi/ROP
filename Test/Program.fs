@@ -1654,6 +1654,15 @@ let validationCollectionValidatorTests =
                 | Success _ -> failtest $"{code}: expected a failure"
         }
 
+        test "a NaN equals a NaN in isEqualTo and isNotEqualTo (so isNotEqualTo nan rejects a NaN)" {
+            Expect.isTrue (Returns.isFailure (isNotEqualTo nan "x" nan)) "isNotEqualTo nan on nan fails"
+            Expect.equal (isEqualTo nan "x" nan) valid "isEqualTo nan on nan passes"
+            Expect.equal (isNotEqualTo nan "x" 1.0) valid "isNotEqualTo nan on a number passes"
+            Expect.isTrue (Returns.isFailure (isEqualTo nan "x" 1.0)) "isEqualTo nan on a number fails"
+            Expect.equal (isNotEqualTo 3 "x" 4) valid "integers as before"
+            Expect.equal (isEqualTo "a" "x" "a") valid "strings as before"
+        }
+
         test "eachItemWith returns a Failure for a null sequence" {
             match eachItemWith (fun (_: int) -> valid) "Items" (null : seq<int>) with
             | Failure es -> Expect.equal es.[0].errorCode "eachItemWith" "error code"

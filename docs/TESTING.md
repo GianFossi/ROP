@@ -99,8 +99,8 @@ The first run was done on Linux x64 (2 cores, .NET 8.0.34 and 10.0.16) on 26/12/
 
 | Check | net8.0 | net10.0 |
 | --- | --- | --- |
-| Unit, property and concurrency tests, Release (load tests included) | 560 passed | 560 passed |
-| Same, Debug | 560 passed | not run |
+| Unit, property and concurrency tests, Release (load tests included) | 562 passed | 562 passed |
+| Same, Debug | 560 passed (before findings 9 and 10) | not run |
 | Allocation gate | 16 benchmarks, 0 problems | 16 benchmarks, 0 problems |
 | `fuzz` 30 s: random cases / mismatches | 58,183 / 0 | 60,912 / 0 |
 | `soak` 40 s: rounds / wrong results | 2,589 / 0 | 2,588 / 0 |
@@ -162,18 +162,18 @@ Recursion depth that killed the process before the fixes:
 | 6 | `appendMessage` allocated 104 B per message instead of 40 B (a temporary list) | Fixed: one node per message. Test of the result; 40 B per message measured by `retained` |
 | 7 | Matching `Success`/`Failure` (or calling `successTee`) at every step of a loop that accumulates warnings is quadratic: the list is rebuilt at each match | Not changed, documented: use `Succeeded`/`Failed`, `hasWarnings` or `foldSteps`. The remark is in `Returns.fs` and on `successTee`; `scaling` still flags the two scenarios |
 | 8 | The Debug test run failed one allocation budget (394 B per item against 180) | The Debug budget is now 700 B per item; Release stays 180 |
+| 9 | A function that returned a null `Task` to a traversal or to `ReturnsTask.bind` ended in a `TaskCanceledException` ("A task was canceled") that hid the cause | Fixed: an `InvalidOperationException` that says the function returned null instead of a Task. Test in `Test/Concurrency.fs` |
+| 10 | `isNotEqualTo nan` accepted a NaN, because `nan <> nan` under IEEE rules (and `isEqualTo nan` rejected one) | Fixed: in `isEqualTo` and `isNotEqualTo` a NaN equals a NaN (`Validation.sameValue`); other types are compared as before. Test in `Test/Program.fs` |
 
 Findings 5 and 8 needed care in the implementation:
 
 - `Returns.bind` and `>>=` take their function with `[<InlineIfLambda>]`. Without it, the second use of the function (in the fresh-stack branch) made the compiler allocate a closure at every call: +24 B per step, caught by the `>>= chain of 1M steps` load test (96 B per item became 120 B).
 - The fresh-stack helpers are public (`Returns.applyOnFreshStack`, `bindOnFreshStack`, `hasStackRoom`) only because `bind` is `inline`; they are marked `EditorBrowsable(Never)` and left out of the generated reference.
 
-## 7. Observations left as they are
+## 7. Observations
 
-These came out of `edges` and were not changed; each needs a decision, not a fix.
+These came out of `edges` too. The first two were decided as bugs and fixed (findings 9 and 10); the last one stays as it is.
 
-- **A function that returns a null `Task` to `traverseArrayParallel`** ends in a `TaskCanceledException` ("A task was canceled"), which hides the real cause. A clear `ArgumentNullException` would be better.
-- **`isNotEqualTo nan` on `nan`** is not a failure, because `nan <> nan` under IEEE rules. `isGreaterThan` and `isLessThan` do fail on `nan`, which is the useful behaviour. If a validator should reject `nan` explicitly, it needs its own check.
 - **`returnsTask { return! ... }` recursion** now never overflows, but each switch of stack costs a thread-pool hop; a hot recursion should be a loop (`for`, `foldSteps`).
 
 ## 8. Limits of the campaign

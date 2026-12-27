@@ -1331,6 +1331,8 @@ Fixed (found by the stress campaign of [Appendix A](#appendix-a-testing-campaign
 - A fail-fast parallel traversal lost the real error when a cancellation callback registered on the item's token threw: the caller got an `AggregateException` instead of the `Failure`. Exceptions of cancellation callbacks are now ignored.
 - Stack overflow, which kills the process, in a recursion through `returns { return! ... }` or `>>=` with a warning at every level (about 14,000 levels with a 1 MB stack), and in a recursive `returnsTask { return! ... }` whose steps complete synchronously (about 600 levels). When the stack runs short, the next step now continues on a fresh stack (`Returns.bind`: a thread with a 64 MB stack) or on the thread pool (`ReturnsTask.bind`). One million levels were tested.
 - `Returns.appendMessage` allocated 104 B per message instead of 40 B.
+- A function that returned a `null` `Task` to a traversal or to `ReturnsTask.bind` ended in a `TaskCanceledException` that hid the cause; it is now an `InvalidOperationException` that says the function returned null.
+- `isNotEqualTo nan` accepted a NaN (IEEE says `nan <> nan`) and `isEqualTo nan` rejected one. In both, a NaN now equals a NaN (`Validation.sameValue`); other types behave as before.
 
 Added: three public helpers of `Returns` that exist only because `bind` is inline (`applyOnFreshStack`, `bindOnFreshStack`, `hasStackRoom`; hidden from the editor, not part of the documented API); `[<InlineIfLambda>]` on the function of `Returns.bind` and `>>=` (no change of behaviour or allocations); the `Bench/Stress` project; `docs/TESTING.md`; the geometry examples of [Appendix B](#appendix-b-pressure-vessel-geometry-examples).
 
@@ -1456,7 +1458,7 @@ Seven scenarios: `scaling` (17 workloads at n, 2n, 4n), `cost`, `retained`, `edg
 
 | Result (Windows 11 x64, 16 logical cores, Release, 27/12/2026) | net8.0 | net10.0 |
 | --- | --- | --- |
-| Unit, property, concurrency and load tests | 560 passed | 560 passed |
+| Unit, property, concurrency and load tests | 562 passed | 562 passed |
 | Allocation gate | 16 benchmarks, 0 problems | 16 benchmarks, 0 problems |
 | `fuzz`, 30 s: random cases, mismatches | 58,183, 0 | 60,912, 0 |
 | `soak`, 40 s: rounds, wrong results | 2,589, 0 | 2,588, 0 |
@@ -1477,6 +1479,8 @@ The first run, on Linux x64 with 2 cores (26/12/2026), found the problems below.
 | 6 | `appendMessage` used 104 B per message instead of 40 B | fixed |
 | 7 | Matching `Success`/`Failure` at every step of a warning loop is quadratic | documented (use `Succeeded`/`Failed`) |
 | 8 | The Debug test run failed an allocation budget | Debug budget raised |
+| 9 | A function returning a null `Task` ended in a `TaskCanceledException` that hid the cause | fixed: an `InvalidOperationException` that says so |
+| 10 | `isNotEqualTo nan` accepted a NaN | fixed: a NaN equals a NaN in `isEqualTo` and `isNotEqualTo` |
 
 | Cost of a step (net8.0, Windows) | Time | Allocated |
 | --- | ---: | ---: |

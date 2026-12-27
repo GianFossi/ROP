@@ -435,27 +435,34 @@ module Validation =
     // the property type at the call site; non-inline, they went through generic comparison/equality, boxing both
     // operands on every check.
 
+    /// <summary>Equality for validators: structural equality, except that a floating-point NaN equals a NaN (IEEE says it does not, which would let
+    /// <c>isNotEqualTo nan</c> accept a NaN and make <c>isEqualTo nan</c> reject one).</summary>
+    /// <param name="a">The first value.</param>
+    /// <param name="b">The second value.</param>
+    /// <returns>Whether they are the same value. For any type but a float, <c>a &lt;&gt; a</c> is false, so this is plain equality.</returns>
+    let inline sameValue a b = a = b || (a <> a && b <> b)
+
     /// <summary>
-    /// Creates a validator that succeeds only if the property value equals <paramref name="comparisonValue"/>.
+    /// Creates a validator that succeeds only if the property value equals <paramref name="comparisonValue"/>. A NaN equals a NaN.
     /// </summary>
     /// <param name="comparisonValue">The value the property must equal.</param>
     /// <returns>A <c>string -&gt; 'a -&gt; Returns&lt;unit, ValidationItem&gt;</c> validator function (property name, then value).</returns>
     let inline isEqualTo comparisonValue =
         let comparator propertyName value =
-            // Structural equality check against the closed-over comparison value.
-            match value = comparisonValue with
+            // Structural equality check against the closed-over comparison value; a NaN equals a NaN (see sameValue).
+            match sameValue value comparisonValue with
             | true -> valid
             | false -> Returns.fail { message = sprintf "Must be equal to %O" comparisonValue; property = propertyName ; errorCode = "isEqualTo" }
         comparator
 
     /// <summary>
-    /// Creates a validator that succeeds only if the property value does NOT equal <paramref name="comparisonValue"/>.
+    /// Creates a validator that succeeds only if the property value does NOT equal <paramref name="comparisonValue"/>. A NaN equals a NaN, so <c>isNotEqualTo nan</c> rejects a NaN.
     /// </summary>
     /// <param name="comparisonValue">The value the property must not equal.</param>
     /// <returns>A <c>string -&gt; 'a -&gt; Returns&lt;unit, ValidationItem&gt;</c> validator function (property name, then value).</returns>
     let inline isNotEqualTo comparisonValue =
         let comparator propertyName value =
-            match not (value = comparisonValue) with
+            match not (sameValue value comparisonValue) with
             | true -> valid
             | false -> Returns.fail { message = sprintf "Must not be equal to %O" comparisonValue; property = propertyName ; errorCode = "isNotEqualTo" }
         comparator

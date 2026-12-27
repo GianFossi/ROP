@@ -73,6 +73,15 @@ module ReturnsTask =
     let ofTask (source: Task<'TSuccess>) : Task<Returns<'TSuccess,'TMessage>> =
         task { let! x = source in return Returns.ok x }
 
+    /// <summary>Checks that a function given to a traversal or to <c>bind</c> returned a task: a <c>null</c> would otherwise surface as a
+    /// <c>TaskCanceledException</c> or a <c>NullReferenceException</c>, with no hint of the cause.</summary>
+    /// <param name="caller">The name of the function that received the user function, for the message.</param>
+    /// <param name="task">The task the user function returned.</param>
+    /// <returns>The same task.</returns>
+    let private taskOrFail (caller: string) (task: Task<'T>) : Task<'T> =
+        if isNull (box task) then raise (InvalidOperationException(sprintf "The function passed to %s returned null instead of a Task" caller))
+        else task
+
     /// <summary>Asynchronous <c>Returns.bind</c>: the continuation runs only if the first step is a Success; its warnings are merged exactly as <c>Returns.bind</c> does.</summary>
     /// <param name="switchFunction">The asynchronous next step.</param>
     /// <param name="source">The task of the first step.</param>
@@ -87,7 +96,7 @@ module ReturnsTask =
                 // thread-pool thread with a fresh stack instead of overflowing it (a recursive `return!` then just works).
                 if not (System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack()) then
                     do! Task.Yield()
-                let! next = switchFunction x
+                let! next = taskOrFail "bind" (switchFunction x)
                 // `bind` itself does the message merging, so the ordering rule cannot drift from the synchronous one.
                 return Returns.bind (fun _ -> next) r
         }
@@ -262,7 +271,7 @@ module ReturnsTask =
         task {
             let results = ResizeArray<Returns<'TSuccess2,'TMessage>>(inputs.Length)
             for x in inputs do
-                let! r = switchFunction x
+                let! r = taskOrFail "traverseArray" (switchFunction x)
                 results.Add r
             return Returns.traverseArray id (results.ToArray())
         }
@@ -281,7 +290,7 @@ module ReturnsTask =
             let mutable i = 0
             let mutable failed = false
             while not failed && i < inputs.Length do
-                let! r = switchFunction inputs.[i]
+                let! r = taskOrFail "traverseArrayFailFast" (switchFunction inputs.[i])
                 results.Add r
                 match r with
                 | Failed _ -> failed <- true
@@ -347,7 +356,7 @@ module ReturnsTask =
                         try
                             let token = source.Token
                             // Task.Run so that even a synchronous-heavy function runs on the pool, in parallel.
-                            let! r = Task.Run<Returns<'TSuccess2,'TMessage>>(Func<Task<Returns<'TSuccess2,'TMessage>>>(fun () -> switchFunction inputs.[i] token), token)
+                            let! r = Task.Run<Returns<'TSuccess2,'TMessage>>(Func<Task<Returns<'TSuccess2,'TMessage>>>(fun () -> taskOrFail "the parallel traversal" (switchFunction inputs.[i] token)), token)
                             results.[i] <- r
                             match r with
                             | Failed _ when failFast -> stopAtIndex i

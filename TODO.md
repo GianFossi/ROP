@@ -34,10 +34,10 @@ Additive only: the F# API does not change.
 - [x] **Matching `Success`/`Failure` inside a loop that accumulates warnings is quadratic**: the list is rebuilt at each match. 4,000 steps cost 257 MB and about 0.2 s. `successTee` has the same cost. *Documented (the patterns in `Returns.fs`, and now `successTee`): use `Succeeded`/`Failed` or `foldSteps`; the list is not cached.*
 - [x] `returns { return! ... }` recursion **with warnings** overflowed at about 14,400 (net8) / 20,800 (net10) levels with a 1 MB stack in Release, 1,600 in Debug. *Fixed in 3.0.1: `Returns.bind` continues on a fresh stack when the current one runs short; one million levels tested. Details in `docs/TESTING.md`.*
 
-## 3b. Observations to decide (from `edges`, not changed)
+## 3b. Observations from `edges` (both fixed)
 
-- [ ] A function that returns a null `Task` to `traverseArrayParallel` ends in a `TaskCanceledException` that hides the cause. Raise an `ArgumentNullException` that says so?
-- [ ] `isNotEqualTo nan` on `nan` is not a failure (IEEE: `nan <> nan`). Document it, or reject `nan` in the validators?
+- [x] A function that returns a null `Task` to a traversal or `bind` ended in a `TaskCanceledException` that hid the cause. *Fixed: an `InvalidOperationException` that says so.*
+- [x] `isNotEqualTo nan` on `nan` was not a failure (IEEE: `nan <> nan`). *Fixed: a NaN equals a NaN in `isEqualTo` and `isNotEqualTo`.*
 
 ## 3c. Examples
 
