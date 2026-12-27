@@ -556,13 +556,13 @@ let validationAsyncTokenTests =
             Expect.isGreaterThan maxSeen.[0] 1 "but it did run concurrently"
         }
 
-        test "a null item is reported as the item's own path, a null sequence passes" {
+        test "a null item is reported as the item's own path, a null sequence is a failure" {
             let v = createAsyncValidatorFor<Order>() { validateAsyncCt (fun o -> o.items) [ eachItemWithAsync 2 (lineAsync [| 0 |] [| 0 |]) ] }
             let withNull = { id = 1; items = [ { sku = "a"; qty = 1 }; Unchecked.defaultof<Line> ] }
             match v withNull CancellationToken.None |> await with
             | Failure [ e ] -> Expect.equal e.property "items.[1]" "path"
             | other -> failtestf "unexpected %A" other
-            Expect.equal (v { id = 1; items = Unchecked.defaultof<Line list> } CancellationToken.None |> await) valid "null sequence"
+            Expect.equal (v { id = 1; items = Unchecked.defaultof<Line list> } CancellationToken.None |> await) (Failure [ { message = "Must not be null"; property = "items"; errorCode = "eachItemWithAsync" } ]) "null sequence"
         }
 
         test "eachItemWithAsync rejects dop < 1" {

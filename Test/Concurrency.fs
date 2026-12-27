@@ -524,6 +524,23 @@ let returnsTaskCancellableTests =
             Expect.equal (Array.sum cancelled) 5 "all five running items above the failure saw the cancellation"
         }
 
+        test "fail-fast: a throwing cancellation callback does not hide the real failure" {
+            let ready = TaskCompletionSource()
+            let f (i: int) (token: CancellationToken) : Task<Returns<int,string>> =
+                task {
+                    if i = 0 then
+                        do! ready.Task
+                        return Returns.fail "real error"
+                    else
+                        use _ = token.Register(fun () -> failwith "callback boom")
+                        ready.SetResult()
+                        try do! Task.Delay(TimeSpan.FromSeconds 30., token) with _ -> ()
+                        return Returns.ok i
+                }
+            let r = ReturnsTask.traverseArrayParallelCancellableFailFast 2 ct f [| 0; 1 |] |> await
+            Expect.equal r (Failure [ "real error" ]) "the failure, not an AggregateException"
+        }
+
         test "an item BELOW the deciding failure is never cancelled, whatever finishes first" {
             // index 5 fails at once; index 2 fails later. Indexes 0..2 must run to completion (3 and 4 may be cancelled by the failure at 2), so "e2" wins.
             let sawCancel = Array.zeroCreate<int> 6

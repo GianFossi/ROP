@@ -749,7 +749,10 @@ module Returns =
     /// <param name="returns">The input <c>Returns</c> (result) type.</param>
     /// <returns>The result of merging the given (new) message to the existing warning or error messages, in base of the current status of the input <c>Returns</c> (result) container.</returns>
     let inline appendMessage (message : 'TMessage) (returns : Returns<'TSuccess,'TMessage>) =
-        appendMessages [message] returns
+        // One node per message: no temporary list, no Many/Joined wrappers.
+        match returns with
+        | Succeeded (x, msgs) -> Succeeded (x, Messages.add message msgs)
+        | Failed (first, rest) -> Failed (first, Messages.add message rest)
 
     // -------------------------------------------------------------------------------------- //
 

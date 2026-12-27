@@ -569,7 +569,7 @@ module Validation =
     /// <summary>
     /// Creates a validator that runs <paramref name="validatorFunc"/> against every element of a sequence
     /// property, aggregating all per-item failures with their property path prefixed by the item's index
-    /// (e.g. <c>"Items.[2].Sku"</c>).
+    /// (e.g. <c>"Items.[2].Sku"</c>). A <c>null</c> sequence is a failure (error code <c>eachItemWith</c>).
     /// </summary>
     /// <param name="validatorFunc">The validator to apply to each item in the sequence.</param>
     /// <returns>A <c>string -&gt; seq&lt;'a&gt; -&gt; Returns&lt;unit, ValidationItem&gt;</c> validator function (property name, then sequence).</returns>
@@ -580,6 +580,7 @@ module Validation =
             { error with property = sprintf "%s.[%d].%s" rootPropertyName index error.property }
 
         let comparator propertyName (items:seq<'validatorTargetType>) =
+            if isNull (box items) then Returns.fail { message = "Must not be null"; property = propertyName ; errorCode = "eachItemWith" } else
             // Each item is validated independently; its messages get the item's index in the property path.
             // A clean item costs nothing: the renaming is only built when there is something to rename.
             let mutable total = valid
@@ -600,6 +601,7 @@ module Validation =
     let hasLengthOf length =
         let comparator propertyName (value:seq<'item>) =
             // Exact-count checks genuinely need the full length, so the sequence must be fully enumerated here.
+            if isNull value then Returns.fail { message = "Must not be null"; property = propertyName ; errorCode = "hasLengthOf" } else
             match (seqLength value) = length with
             | true -> valid
             | false -> Returns.fail { message = sprintf "Must have a length of %O" length; property = propertyName ; errorCode = "hasLengthOf" }
@@ -612,6 +614,7 @@ module Validation =
     /// <returns>A <c>string -&gt; seq&lt;'a&gt; -&gt; Returns&lt;unit, ValidationItem&gt;</c> validator function (property name, then sequence).</returns>
     let hasMinLengthOf length =
         let comparator propertyName (value:seq<'item>) =
+            if isNull value then Returns.fail { message = "Must not be null"; property = propertyName ; errorCode = "hasMinLengthOf" } else
             match (seqLength value) >= length with
             | true -> valid
             | false -> Returns.fail { message = sprintf "Must have a length no less than %O" length; property = propertyName ; errorCode = "hasMinLengthOf" }
@@ -624,6 +627,7 @@ module Validation =
     /// <returns>A <c>string -&gt; seq&lt;'a&gt; -&gt; Returns&lt;unit, ValidationItem&gt;</c> validator function (property name, then sequence).</returns>
     let hasMaxLengthOf length =
         let comparator propertyName (value:seq<'item>) =
+            if isNull value then Returns.fail { message = "Must not be null"; property = propertyName ; errorCode = "hasMaxLengthOf" } else
             match (seqLength value) <= length with
             | true -> valid
             | false -> Returns.fail { message = sprintf "Must have a length no greater than %O" length; property = propertyName ; errorCode = "hasMaxLengthOf" }
@@ -1303,7 +1307,7 @@ module Validation =
     /// is reported as <c>"Items.[2]"</c>. For use inside <c>validateAsyncCt</c> / <c>validateRequiredAsyncCt</c> ...
     /// </summary>
     /// <remarks>The token of the run reaches every item. The concurrency of the items and that of the checks inside each item's
-    /// validator multiply: with 8 items at once and 8 checks each, up to 64 checks can be in flight. A <c>null</c> sequence passes
+    /// validator multiply: with 8 items at once and 8 checks each, up to 64 checks can be in flight. A <c>null</c> sequence is a failure
     /// (as in <c>eachItemWith</c>).</remarks>
     /// <param name="maxDegreeOfParallelism">How many items may be validated at the same time (at least 1).</param>
     /// <param name="validatorFunc">The asynchronous validator of one item (built with <c>createAsyncValidatorFor</c>).</param>
@@ -1311,7 +1315,7 @@ module Validation =
     let eachItemWithAsync (maxDegreeOfParallelism: int) (validatorFunc: AsyncValidator<'validatorTargetType>) : string -> seq<'validatorTargetType> -> CancellationToken -> Task<Returns<unit, ValidationItem>> =
         if maxDegreeOfParallelism < 1 then invalidArg (nameof maxDegreeOfParallelism) "must be at least 1"
         fun propertyName items token ->
-            if isNull (box items) then Task.FromResult valid
+            if isNull (box items) then Task.FromResult (Returns.fail { message = "Must not be null"; property = propertyName ; errorCode = "eachItemWithAsync" })
             else
                 task {
                     let indexed = items |> Seq.mapi (fun index item -> index, item) |> Array.ofSeq

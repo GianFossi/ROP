@@ -318,6 +318,11 @@ let returnsEitherTests =
 let returnsJointMessagesTests =
     testList "Returns - appendMessages / appendMessage" [
 
+        test "appendMessage adds one message at the end, to warnings or errors" {
+            Expect.equal (Returns.appendMessage "b" (Returns.warn "a" 1)) (Success (1, [ "a"; "b" ])) "success"
+            Expect.equal (Returns.appendMessage "b" (Failure [ "e"; "a" ])) (Failure [ "e"; "a"; "b" ]) "failure"
+        }
+
         test "appendMessages appends to Success warnings" {
             let r = Returns.ok 1 |> Returns.appendMessages ["w1";"w2"]
             match r with
@@ -1614,6 +1619,21 @@ let validationCollectionValidatorTests =
             match v with
             | Failure es -> Expect.equal es.[0].errorCode "isNotEmpty" "correct error code"
             | Success _ -> failtest "Expected Errors"
+        }
+
+        test "hasLengthOf, hasMinLengthOf and hasMaxLengthOf return a Failure for a null sequence" {
+            for code, v in [ "hasLengthOf", hasLengthOf 2 "p" (null : seq<int>)
+                             "hasMinLengthOf", hasMinLengthOf 2 "p" (null : seq<int>)
+                             "hasMaxLengthOf", hasMaxLengthOf 2 "p" (null : seq<int>) ] do
+                match v with
+                | Failure es -> Expect.equal es.[0].errorCode code "error code"
+                | Success _ -> failtest $"{code}: expected a failure"
+        }
+
+        test "eachItemWith returns a Failure for a null sequence" {
+            match eachItemWith (fun (_: int) -> valid) "Items" (null : seq<int>) with
+            | Failure es -> Expect.equal es.[0].errorCode "eachItemWith" "error code"
+            | Success _ -> failtest "Expected a failure"
         }
 
         test "isNotEmpty returns Errors for null sequence" {

@@ -332,7 +332,7 @@ module ReturnsTask =
             let cancelAbove (i: int) =
                 lock sources (fun () ->
                     for j in i + 1 .. n - 1 do
-                        if not (isNull sources.[j]) then sources.[j].Cancel())
+                        if not (isNull sources.[j]) then (try sources.[j].Cancel() with :? AggregateException -> ()))
             let stopAtIndex (i: int) =
                 lowerTo stopAt i
                 cancelAbove (readStop stopAt)
