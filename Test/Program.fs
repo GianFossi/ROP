@@ -349,6 +349,30 @@ let returnsJointMessagesTests =
 let returnsBindTests =
     testList "Returns - bind" [
 
+        test "bind: a recursion that warns at every level does not overflow a small stack (continues on a fresh one)" {
+            let rec go (i: int) : Returns<int,string> =
+                if i = 0 then Returns.ok 0
+                else Returns.warn "w" i |> Returns.bind (fun _ -> go (i - 1))
+            let mutable outcome = Unchecked.defaultof<Returns<int,string>>
+            let t = System.Threading.Thread((fun () -> outcome <- go 300_000), 256 * 1024)
+            t.Start()
+            t.Join()
+            match outcome with
+            | Succeeded (0, warnings) -> Expect.equal warnings.Count 300_000 "every warning kept"
+            | other -> failtestf "unexpected %A" other
+        }
+
+        test "bind: an exception thrown on the fresh stack reaches the caller" {
+            let rec go (i: int) : Returns<int,string> =
+                if i = 0 then failwith "deep boom"
+                else Returns.warn "w" i |> Returns.bind (fun _ -> go (i - 1))
+            let mutable caught = ""
+            let t = System.Threading.Thread((fun () -> try go 300_000 |> ignore with e -> caught <- e.Message), 256 * 1024)
+            t.Start()
+            t.Join()
+            Expect.equal caught "deep boom" "the original exception"
+        }
+
         test "bind applies function on Success" {
             let r = Returns.ok 5 |> Returns.bind (fun v -> Returns.ok (v * 2))
             Expect.equal (successValue r) 10 "should apply binding function"

@@ -20,6 +20,7 @@
 // 08/12/2026: Completed the XML documentation (summary, parameters and return value).
 // 08/12/2026: v3: messages kept in a Messages collection; warnings are chronological in every combinator.
 // 09/12/2026: Loops build their lists in order with ListCollector: no reversed copy, faster when there are no messages.
+// 27/12/2026: 3.0.1: appendMessage adds one node; bind continues on a fresh stack when the current one runs short; InlineIfLambda on bind and >>=.
 // ****************************************************************************************************** //
 // ****************************************************************************************************** //
 
@@ -761,6 +762,47 @@ module Returns =
     // ********************
 
     /// <summary>
+    /// Applies <paramref name="f"/> to <paramref name="x"/> on a new thread with a large stack, and returns its result (an
+    /// exception is rethrown with its original stack trace). Used by <see cref="bind"/> when a recursion nests so deeply
+    /// that the current stack is almost full.
+    /// </summary>
+    /// <remarks>Not meant to be called directly: it is public only because <c>bind</c> is inline.</remarks>
+    /// <param name="f">The function to run.</param>
+    /// <param name="x">Its argument.</param>
+    /// <returns>The result of <paramref name="f"/>.</returns>
+    [<System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)>]
+    let applyOnFreshStack (f: 'a -> 'b) (x: 'a) : 'b =
+        let mutable result = Unchecked.defaultof<'b>
+        let mutable failure : System.Runtime.ExceptionServices.ExceptionDispatchInfo = null
+        // 64 MB is address space reserved, not memory committed; each such thread holds tens of thousands of levels.
+        let worker = System.Threading.Thread((fun () ->
+                        try result <- f x
+                        with e -> failure <- System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture e), 64 * 1024 * 1024)
+        worker.Start()
+        worker.Join()
+        if not (isNull failure) then failure.Throw()
+        result
+
+    /// <summary>The Success-with-warnings step of <see cref="bind"/>, run on a fresh large stack (see <see cref="applyOnFreshStack"/>).</summary>
+    /// <remarks>Not meant to be called directly: it is public only because <c>bind</c> is inline. It is a separate function so that
+    /// the common path of <c>bind</c> allocates nothing for it.</remarks>
+    /// <param name="switchFunction">The next step.</param>
+    /// <param name="s">The Success value.</param>
+    /// <param name="msgs">The warnings raised before.</param>
+    /// <returns>The same result as <c>bind</c> would give.</returns>
+    [<System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)>]
+    let bindOnFreshStack (switchFunction: 'a -> Returns<'b,'m>) (s: 'a) (msgs: Messages<'m>) : Returns<'b,'m> =
+        match applyOnFreshStack switchFunction s with
+        | Succeeded (value, later) -> Succeeded (value, Messages.append msgs later)
+        | Failed (first, rest) -> failureAfter msgs first rest
+
+    /// <summary>Whether the current stack has room for another nested call (cheap: a few nanoseconds).</summary>
+    /// <remarks>Not meant to be called directly: it is public only because <c>bind</c> is inline.</remarks>
+    /// <returns><c>true</c> when there is enough stack left.</returns>
+    [<System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)>]
+    let hasStackRoom () = System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack()
+
+    /// <summary>
     /// Takes an input <c>Returns</c> (result) container, and:
     ///
     /// if it is a Success, applies the given SWITCH function to the Success Value of the input. Any new warning messages are concatenated to the existing warning messages.
@@ -773,7 +815,7 @@ module Returns =
     /// Note: this bind does not accumulate errors.
     /// Note: the infix operator version is: ">>=".
     /// <returns>The Failure unchanged if the input failed; otherwise the result of <paramref name="switchFunction"/> with the input's warnings folded in.</returns>
-    let inline bind (switchFunction : 'TSuccess1 -> Returns<'TSuccess2,'TMessage> ) (returns : Returns<'TSuccess1,'TMessage>) =
+    let inline bind ([<InlineIfLambda>] switchFunction : 'TSuccess1 -> Returns<'TSuccess2,'TMessage> ) (returns : Returns<'TSuccess1,'TMessage>) =
         // On Success, run the next step and fold this step's warnings into its result (see appendMessages
         // for the resulting message ordering); on Failure, short-circuit and propagate the errors as-is.
         // Matched directly rather than through `either` with local lambdas, which allocated closures on every call
@@ -783,9 +825,13 @@ module Returns =
         // The clean step first, matched on the case: the compiler can then drop the intermediate results.
         | Succeeded (s, NoMessages) -> switchFunction s
         | Succeeded (s, msgs) ->
-            match switchFunction s with
-            | Succeeded (value, later) -> Succeeded (value, Messages.append msgs later)
-            | Failed (first, rest) -> failureAfter msgs first rest
+            // With warnings the call below is not a tail call: a recursion that warns at every level nests on the
+            // stack. When it is nearly full, the next step runs on a fresh large stack instead of overflowing it.
+            if hasStackRoom () then
+                match switchFunction s with
+                | Succeeded (value, later) -> Succeeded (value, Messages.append msgs later)
+                | Failed (first, rest) -> failureAfter msgs first rest
+            else bindOnFreshStack switchFunction s msgs
         | Failed (first, rest) -> Failed (first, rest)
 
     // -------------------------------------------------------------------------------------- //
@@ -1613,7 +1659,7 @@ module Returns =
         /// <param name="returns">The input <c>Returns</c> (result) container.</param>
         /// <param name="successFunction">The switch function to bind with.</param>
         /// <returns>The result of <c>Returns.bind successFunction returns</c>.</returns>
-        let inline (>>=) returns successFunction =
+        let inline (>>=) returns ([<InlineIfLambda>] successFunction) =
             bind successFunction returns
             (*
             static member

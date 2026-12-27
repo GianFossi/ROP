@@ -549,10 +549,14 @@ let returnsTaskCancellableTests =
                         let! x = (Returns.ok (i - 1) : Returns<int,string>)
                         return! go x
                 }
+            // 20,000 levels is far beyond what 256 KB of stack holds in either configuration (a few hundred in Release, tens in Debug).
+            // The thread reports an exception instead of dying with it, so a failure is a failed test and not a crashed run.
             let mutable outcome = Unchecked.defaultof<Returns<int,string>>
-            let t = Thread((fun () -> outcome <- go 200_000 |> await), 256 * 1024)
+            let mutable failure : exn = null
+            let t = Thread((fun () -> try outcome <- go 20_000 |> await with e -> failure <- e), 256 * 1024)
             t.Start()
             t.Join()
+            Expect.isNull failure "no exception"
             Expect.equal outcome (Returns.ok 0) "completed, no stack overflow"
         }
 
