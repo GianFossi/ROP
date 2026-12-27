@@ -30,6 +30,11 @@ open Returns.Operators
 // ------------------------------------------------------------------------------------------------------ //
 
 // val check1 : x:int -> Returns<int,string>
+/// <summary>Prints an expression and the value it produced, so the script shows what each line returns.</summary>
+/// <param name="text">The expression, as written.</param>
+/// <param name="value">What it evaluated to.</param>
+let show (text: string) (value: 'a) = printfn "%-62s => %O" text value
+
 /// <summary>Rejects a negative x.</summary>
 /// <param name="x">Value.</param>
 /// <returns>Value or Failure.</returns>
@@ -57,13 +62,13 @@ let create x y =
     <!> check1 x // Check the First Parameter x only.
     <*> check2 y // Check the Second Parameter y only.
 
-create +10 +20 // Success ((10, 20), [])
+show "create +10 +20" (create +10 +20)  // => Success: (10, 20) - 
 
-create -10 +20 // Failure ["x<0!"]
+show "create -10 +20" (create -10 +20)  // => Failure: x<0!
 
-create +10 -20 // Failure ["y<0!"]
+show "create +10 -20" (create +10 -20)  // => Failure: y<0!
 
-create -10 -20 // Failure ["x<0!"; "y<0!"]
+show "create -10 -20" (create -10 -20)  // => Failure: x<0!; y<0!
 
 // ------------------------------------------------------------------------------------------------------ //
 
@@ -77,6 +82,6 @@ let createInv x y =
     <!> check2 y // Check the First Parameter y only.
     <*> check1 x // Check the Second Parameter x only.
 
-createInv +10 +20 // Success ((20, 10), [])
+show "createInv +10 +20" (createInv +10 +20)  // => Success: (20, 10) - 
 
 // ------------------------------------------------------------------------------------------------------ //

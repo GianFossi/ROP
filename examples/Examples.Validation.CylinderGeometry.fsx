@@ -31,6 +31,16 @@ open ROP.Validation
 
 // ------------------------------------------------------------------------------------------------------ //
 
+/// <summary>Prints a validation and what it returned in one line: valid, or the properties and codes of the errors.</summary>
+/// <param name="text">The expression, as written.</param>
+/// <param name="outcome">What the validation returned.</param>
+let show (text: string) (outcome: Returns<unit, ValidationItem>) =
+    let rendered =
+        match outcome with
+        | Success _ -> "valid"
+        | Failure errors -> errors |> List.map (fun e -> sprintf "%s [%s]" e.property e.errorCode) |> String.concat "; "
+    printfn "%-40s => %s" text rendered
+
 /// <summary>Hollow cylinder: inside diameter, outside diameter and length.</summary>
 type Cylinder( id, od, l ) =
     
@@ -80,11 +90,11 @@ type Cylinder( id, od, l ) =
 // ------------------------------------------------------------------------------------------------------ //
 
 
-Cylinder.builder( 100., 200., 1000.) // Success ((), [])
+show "Cylinder.builder( 100., 200., 1000.)" (Cylinder.builder( 100., 200., 1000.))  // => valid
 
-Cylinder.builder( 0., 200., 1000.) // Failure [{ message = "Must be greater than 0" property = "id" errorCode = "isGreaterThan" }]
+show "Cylinder.builder( 0., 200., 1000.)" (Cylinder.builder( 0., 200., 1000.))  // => id [isGreaterThan]
 
-Cylinder.builder( 100., 50., 1000.) // Failure [{ message = "The Outside Diameter is less than or equal to the Inside Diameter." property = "0d" errorCode = "Invalid Geometry" }]
+show "Cylinder.builder( 100., 50., 1000.)" (Cylinder.builder( 100., 50., 1000.))  // => od [InvalidGeometry]
 
-Cylinder.builder( 0., 0., 0.) // Failure [{ message = "The Outside Diameter is less than or equal to the Inside Diameter." property = "0d" errorCode = "Invalid Geometry" }]
+show "Cylinder.builder( 0., 0., 0.)" (Cylinder.builder( 0., 0., 0.))  // => id [isGreaterThan]; od [isGreaterThan]; l [isGreaterThan]; od [InvalidGeometry]
 
