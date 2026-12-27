@@ -100,8 +100,8 @@ The first run was done on Linux x64 (2 cores, .NET 8.0.34 and 10.0.16) on 26/12/
 | Check | net8.0 | net10.0 |
 | --- | --- | --- |
 | Unit, property and concurrency tests, Release (load tests included) | 562 passed | 562 passed |
-| Same, Debug | 560 passed (before findings 9 and 10) | not run |
-| Allocation gate | 16 benchmarks, 0 problems | 16 benchmarks, 0 problems |
+| Same, Debug | 562 passed | 562 passed |
+| Allocation gate (rerun after the last change) | 16 benchmarks, 0 problems | 16 benchmarks, 0 problems |
 | `fuzz` 30 s: random cases / mismatches | 58,183 / 0 | 60,912 / 0 |
 | `soak` 40 s: rounds / wrong results | 2,589 / 0 | 2,588 / 0 |
 | Live memory at the end of the soak | 0.17 MB | 0.14 MB |
@@ -182,8 +182,7 @@ These came out of `edges` too. The first two were decided as bugs and fixed (fin
 - Package validation: `dotnet pack` for 3.0.1 on Windows passed against the 3.0.0 baseline (the new public helpers and `InlineIfLambda` are additive). It was not run on Linux.
 - The Windows results come from a development PC (16 logical cores), not from a shared CI runner; times are indicative and the allocation figures are the reliable ones.
 - The Linux results of section 5 (before the fixes) come from a 2-core shared machine.
-- The Debug configuration was run on net8.0 only after the fixes.
-- macOS was not tested.
+- Linux was not run after the fixes: the machine has no WSL or Docker. The first run (section 5, before the fixes) was on Linux; CI (`ubuntu-latest`) runs the build, the tests and the example scripts, and `benchmarks.yml` the allocation gate. macOS was not tested.
 
 ## 9. Adding a check
 

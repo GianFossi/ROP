@@ -1492,7 +1492,7 @@ The first run, on Linux x64 with 2 cores (26/12/2026), found the problems below.
 
 A message kept in a `Returns` costs 40 B. Allocation figures are deterministic; times come from a development PC and are indicative.
 
-**Limits of the campaign:** the first run used FSharp.Core 8.0.102 and 10.0.115 (not the pinned 8.0.100 and 10.0.100) and Expecto, FsCheck and Mono.Cecil built from source; package validation passed on Windows only; the Debug configuration was run on net8.0 only after the fixes; macOS was not tested.
+**Limits of the campaign:** the first run used FSharp.Core 8.0.102 and 10.0.115 (not the pinned 8.0.100 and 10.0.100) and Expecto, FsCheck and Mono.Cecil built from source; package validation passed on Windows only; the fixes were not run on Linux after the last change (see `docs/TESTING.md`); macOS was not tested.
 
 ## Appendix B. Pressure vessel geometry examples
 
