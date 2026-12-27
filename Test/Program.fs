@@ -319,6 +319,11 @@ let returnsEitherTests =
 let returnsJointMessagesTests =
     testList "Returns - appendMessages / appendMessage" [
 
+        test "appendMessage adds one message at the end, to warnings or errors" {
+            Expect.equal (Returns.appendMessage "b" (Returns.warn "a" 1)) (Success (1, [ "a"; "b" ])) "success"
+            Expect.equal (Returns.appendMessage "b" (Failure [ "e"; "a" ])) (Failure [ "e"; "a"; "b" ]) "failure"
+        }
+
         test "appendMessages appends to Success warnings" {
             let r = Returns.ok 1 |> Returns.appendMessages ["w1";"w2"]
             match r with
@@ -344,6 +349,30 @@ let returnsJointMessagesTests =
 /// <summary>Test suite: Returns - bind.</summary>
 let returnsBindTests =
     testList "Returns - bind" [
+
+        test "bind: a recursion that warns at every level does not overflow a small stack (continues on a fresh one)" {
+            let rec go (i: int) : Returns<int,string> =
+                if i = 0 then Returns.ok 0
+                else Returns.warn "w" i |> Returns.bind (fun _ -> go (i - 1))
+            let mutable outcome = Unchecked.defaultof<Returns<int,string>>
+            let t = System.Threading.Thread((fun () -> outcome <- go 300_000), 256 * 1024)
+            t.Start()
+            t.Join()
+            match outcome with
+            | Succeeded (0, warnings) -> Expect.equal warnings.Count 300_000 "every warning kept"
+            | other -> failtestf "unexpected %A" other
+        }
+
+        test "bind: an exception thrown on the fresh stack reaches the caller" {
+            let rec go (i: int) : Returns<int,string> =
+                if i = 0 then failwith "deep boom"
+                else Returns.warn "w" i |> Returns.bind (fun _ -> go (i - 1))
+            let mutable caught = ""
+            let t = System.Threading.Thread((fun () -> try go 300_000 |> ignore with e -> caught <- e.Message), 256 * 1024)
+            t.Start()
+            t.Join()
+            Expect.equal caught "deep boom" "the original exception"
+        }
 
         test "bind applies function on Success" {
             let r = Returns.ok 5 |> Returns.bind (fun v -> Returns.ok (v * 2))
@@ -1615,6 +1644,30 @@ let validationCollectionValidatorTests =
             match v with
             | Failure es -> Expect.equal es.[0].errorCode "isNotEmpty" "correct error code"
             | Success _ -> failtest "Expected Errors"
+        }
+
+        test "hasLengthOf, hasMinLengthOf and hasMaxLengthOf return a Failure for a null sequence" {
+            for code, v in [ "hasLengthOf", hasLengthOf 2 "p" (null : seq<int>)
+                             "hasMinLengthOf", hasMinLengthOf 2 "p" (null : seq<int>)
+                             "hasMaxLengthOf", hasMaxLengthOf 2 "p" (null : seq<int>) ] do
+                match v with
+                | Failure es -> Expect.equal es.[0].errorCode code "error code"
+                | Success _ -> failtest $"{code}: expected a failure"
+        }
+
+        test "a NaN equals a NaN in isEqualTo and isNotEqualTo (so isNotEqualTo nan rejects a NaN)" {
+            Expect.isTrue (Returns.isFailure (isNotEqualTo nan "x" nan)) "isNotEqualTo nan on nan fails"
+            Expect.equal (isEqualTo nan "x" nan) valid "isEqualTo nan on nan passes"
+            Expect.equal (isNotEqualTo nan "x" 1.0) valid "isNotEqualTo nan on a number passes"
+            Expect.isTrue (Returns.isFailure (isEqualTo nan "x" 1.0)) "isEqualTo nan on a number fails"
+            Expect.equal (isNotEqualTo 3 "x" 4) valid "integers as before"
+            Expect.equal (isEqualTo "a" "x" "a") valid "strings as before"
+        }
+
+        test "eachItemWith returns a Failure for a null sequence" {
+            match eachItemWith (fun (_: int) -> valid) "Items" (null : seq<int>) with
+            | Failure es -> Expect.equal es.[0].errorCode "eachItemWith" "error code"
+            | Success _ -> failtest "Expected a failure"
         }
 
         test "isNotEmpty returns Errors for null sequence" {

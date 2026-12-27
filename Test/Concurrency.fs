@@ -524,6 +524,59 @@ let returnsTaskCancellableTests =
             Expect.equal (Array.sum cancelled) 5 "all five running items above the failure saw the cancellation"
         }
 
+        test "fail-fast: a throwing cancellation callback does not hide the real failure" {
+            let ready = TaskCompletionSource()
+            let f (i: int) (token: CancellationToken) : Task<Returns<int,string>> =
+                task {
+                    if i = 0 then
+                        do! ready.Task
+                        return Returns.fail "real error"
+                    else
+                        use _ = token.Register(fun () -> failwith "callback boom")
+                        ready.SetResult()
+                        try do! Task.Delay(TimeSpan.FromSeconds 30., token) with _ -> ()
+                        return Returns.ok i
+                }
+            let r = ReturnsTask.traverseArrayParallelCancellableFailFast 2 ct f [| 0; 1 |] |> await
+            Expect.equal r (Failure [ "real error" ]) "the failure, not an AggregateException"
+        }
+
+        test "recursive returnsTask { return! } with synchronous steps does not overflow a small stack" {
+            let rec go (i: int) : Task<Returns<int,string>> =
+                returnsTask {
+                    if i = 0 then return 0
+                    else
+                        let! x = (Returns.ok (i - 1) : Returns<int,string>)
+                        return! go x
+                }
+            // 20,000 levels is far beyond what 256 KB of stack holds in either configuration (a few hundred in Release, tens in Debug).
+            // The thread reports an exception instead of dying with it, so a failure is a failed test and not a crashed run.
+            let mutable outcome = Unchecked.defaultof<Returns<int,string>>
+            let mutable failure : exn = null
+            let t = Thread((fun () -> try outcome <- go 20_000 |> await with e -> failure <- e), 256 * 1024)
+            t.Start()
+            t.Join()
+            Expect.isNull failure "no exception"
+            Expect.equal outcome (Returns.ok 0) "completed, no stack overflow"
+        }
+
+        test "a function that returns a null Task is reported as such, in every traversal and in bind" {
+            let nullTask (_: int) : Task<Returns<int,string>> = null
+            let nullTaskTok (_: int) (_: CancellationToken) : Task<Returns<int,string>> = null
+            let mentionsNull (e: exn) =
+                let rec root (e: exn) = match e with :? AggregateException as a -> root a.InnerException | _ -> e
+                match root e with
+                | :? InvalidOperationException as i -> i.Message.Contains "returned null"
+                | _ -> false
+            let faults name (t: Task<Returns<int array,string>>) = Expect.isTrue (mentionsNull (awaitFault t)) $"{name}: an InvalidOperationException that says the function returned null"
+            faults "traverseArray" (ReturnsTask.traverseArray nullTask [| 1 |])
+            faults "traverseArrayFailFast" (ReturnsTask.traverseArrayFailFast nullTask [| 1 |])
+            faults "traverseArrayParallel" (ReturnsTask.traverseArrayParallel 2 ct nullTask [| 1; 2 |])
+            faults "traverseArrayParallelFailFast" (ReturnsTask.traverseArrayParallelFailFast 2 ct nullTask [| 1; 2 |])
+            faults "traverseArrayParallelCancellable" (ReturnsTask.traverseArrayParallelCancellable 2 ct nullTaskTok [| 1; 2 |])
+            Expect.isTrue (mentionsNull (awaitFault (ReturnsTask.bind nullTask (Task.FromResult (Returns.ok 1))))) "bind"
+        }
+
         test "an item BELOW the deciding failure is never cancelled, whatever finishes first" {
             // index 5 fails at once; index 2 fails later. Indexes 0..2 must run to completion (3 and 4 may be cancelled by the failure at 2), so "e2" wins.
             let sawCancel = Array.zeroCreate<int> 6

@@ -29,11 +29,15 @@ open ROP.Validation
 /// <summary>Struct prototype of a result type, measured against Returns.</summary>
 [<Struct>]
 type VReturns<'T,'M> =
+    // The Success case: the value and its warnings.
     | VSuccess of value:'T * warnings:'M list
+    // The Failure case: the errors.
     | VFailure of errors:'M list
 /// <summary>Functions of the struct prototype.</summary>
 module V =
+    // Builds a clean Success (the counterpart of Returns.ok).
     let inline ok x = VSuccess (x, [])
+    // Sequential composition on the struct prototype (the counterpart of Returns.bind).
     let inline bind ([<InlineIfLambda>] f: 'a -> VReturns<'b,'m>) (r: VReturns<'a,'m>) =
         match r with
         | VSuccess (x, []) -> f x
@@ -129,6 +133,7 @@ let people = Array.init 1024 (fun i -> { Name = $"Person number {i}"; Age = i % 
 [<EntryPoint>]
 let main argv =
     if argv.Length > 0 then filter <- argv.[0]
+    // Iterations of each cheap probe: enough for a stable ns/op reading.
     let N = 5_000_000
     measure "baseline: plain float arithmetic" N (fun i -> float i * 2.0)
     measure "Returns.ok x" N (fun i -> valueOf (Returns.ok (float i)))
@@ -158,6 +163,7 @@ let main argv =
         valueOf (Returns.ok (float i) |> Returns.warnIfWith (fun v -> v < -1.0) (fun v -> Extrapolated ("Gnielinski", $"v = {v}"))))
     measure "mapWarnings on a clean Success" N (fun i -> valueOf (Returns.ok (float i) |> Returns.mapWarnings id : Returns<float,string>))
     measure "failOnWarnings on a clean Success" N (fun i -> valueOf (Returns.ok (float i) |> Returns.failOnWarnings : Returns<float,string>))
+    // Iterations of the probes that process a 100-element list each time.
     let M = 100_000
     measure "traverseList 100 elements (clean)" M (fun i -> match Returns.traverseList (fun x -> Returns.ok (x + float i) : Returns<float,string>) hundred with Succeeded (l, _) -> l.Head | _ -> 0.0)
     measure "traverseArray 100 elements (clean)" M (fun i -> match Returns.traverseArray (fun x -> Returns.ok (x + float i) : Returns<float,string>) hundredArr with Succeeded (a, _) -> a.[0] | _ -> 0.0)

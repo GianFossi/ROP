@@ -1,4 +1,4 @@
-// ****************************************************************************************************** //
+﻿// ****************************************************************************************************** //
 // ****************************************************************************************************** //
 // Author:   G.L. Anfossi (Gian-Luca Anfossi).
 // Date:     08/12/2026
@@ -110,6 +110,8 @@ let private entries (lines: string array) =
     // Enclosing modules and types as (indentation, name).
     let mutable scope : (int * string) list = []
     let mutable operation = ""
+    // Set by an EditorBrowsable(Never) attribute: the next declaration is public only for technical reasons and is not listed.
+    let mutable hidden = false
     let mutable i = 0
     while i < lines.Length do
         let line = lines.[i].TrimEnd()
@@ -125,6 +127,9 @@ let private entries (lines: string array) =
         elif text.StartsWith "[<" then
             let m = Regex.Match(text, "CustomOperation \(\"(\w+)\"\)")
             if m.Success then operation <- m.Groups.[1].Value
+            if text.Contains "EditorBrowsable" then hidden <- true
+            // An attribute may continue on the next lines (the compiler wraps long ones): skip up to its closing ">]".
+            while not (lines.[i].TrimEnd().EndsWith ">]") && i + 1 < lines.Length do i <- i + 1
         elif text <> "" then
             // A top-level module (`module ROP.Testing`) holds declarations at its own indentation.
             scope <- scope |> List.filter (fun (level, _) -> level < indent || (level < 0 && indent = 0 && not (text.StartsWith "module" || text.StartsWith "namespace")))
@@ -148,7 +153,7 @@ let private entries (lines: string array) =
                 let section = if path.EndsWith "Builder" && declaration.Groups.[1].Value = "val" then "Computation expressions" else path
                 let isOperation = declaration.Groups.[1].Value = "member" && operation <> ""
                 // Builder plumbing (Bind, Return, ...) is not listed: only functions and named operations.
-                if declaration.Groups.[1].Value = "val" || isOperation then
+                if not hidden && (declaration.Groups.[1].Value = "val" || isOperation) then
                     result.Add
                         { Section = section
                           Name = (if isOperation then operation else declaration.Groups.[2].Value)
@@ -156,6 +161,7 @@ let private entries (lines: string array) =
                           Docs = docs.ToString() }
             docs.Clear() |> ignore
             operation <- ""
+            hidden <- false
         i <- i + 1
     List.ofSeq result
 

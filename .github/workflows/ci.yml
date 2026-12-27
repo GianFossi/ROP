@@ -52,7 +52,7 @@ jobs:
       - name: Check scripts (.fsx)
         run: |
           dotnet build src/ROP.fsproj --configuration Debug --framework net8.0
-          for script in examples/*.fsx; do
+          for script in examples/*.fsx examples/PressureVessels/[0-9]*.fsx; do
             echo "== $script"
             dotnet fsi --warnon:3390 --warnon:3520 --warnaserror+ "$script" > /tmp/script.log 2>&1 || { cat /tmp/script.log; exit 1; }
           done

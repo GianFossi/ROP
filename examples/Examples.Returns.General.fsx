@@ -32,6 +32,11 @@ open Returns.Operators
 
 // ------------------------------------------------------------------------------------------------------ //
 
+/// <summary>Prints an expression and the value it produced, so the script shows what each line returns.</summary>
+/// <param name="text">The expression, as written.</param>
+/// <param name="value">What it evaluated to.</param>
+let show (text: string) (value: 'a) = printfn "%-62s => %O" text value
+
 /// <summary>Sample value.</summary>
 let value = 10
 
@@ -48,15 +53,15 @@ let msgs x = [ sprintf "Warning! The specified value is %d" value ; "I have adde
 /// <summary>Sample errors.</summary>
 let errs = [ "Error1!"; "Error2!"; "Error3!" ]
 
-Returns.ok<int,string> value // Success (10, [])
+show "Returns.ok<int,string> value" (Returns.ok<int,string> value)  // => Success: 10 - 
 
-Returns.warn<int,string> ( msg value ) value // Success (10, ["Warning! The specified value is 10"])
+show "Returns.warn<int,string> ( msg value ) value" (Returns.warn<int,string> ( msg value ) value)  // => Success: 10 - Warning! The specified value is 10
 
-Returns.warnMany<int,string> ( msgs value ) value // Success (10, ["Warning! The specified value is 10"; "I have added another warning!"])
+show "Returns.warnMany<int,string> ( msgs value ) value" (Returns.warnMany<int,string> ( msgs value ) value)  // => Success: 10 - Warning! The specified value is 10; I have added another warning!
 
-Returns.fail<int,string> "Error!" // Failure ["Error!"]
+show "Returns.fail<int,string> \"Error!\"" (Returns.fail<int,string> "Error!")  // => Failure: Error!
 
-Returns.failMany<int,string> errs // Failure ["Error1!"; "Error2!"; "Error3!"]
+show "Returns.failMany<int,string> errs" (Returns.failMany<int,string> errs)  // => Failure: Error1!; Error2!; Error3!
 
 // ------------------------------------------------------------------------------------------------------ //
 
@@ -65,16 +70,13 @@ Returns.failMany<int,string> errs // Failure ["Error1!"; "Error2!"; "Error3!"]
 /// <returns>2x.</returns>
 let func x = x * 2.0
 
-Returns.ok<double,string> 5.0 |> Returns.map func // Success (10.0, [])
+show "Returns.ok<double,string> 5.0 |> Returns.map func" (Returns.ok<double,string> 5.0 |> Returns.map func)  // => Success: 10.0 - 
 
-Returns.fail<double,string> "Error!" |> Returns.map func // Failure ["Error!"]
+show "Returns.fail<double,string> \"Error!\" |> Returns.map func" (Returns.fail<double,string> "Error!" |> Returns.map func)  // => Failure: Error!
 
 // ------------------------------------------------------------------------------------------------------ //
 
-Returns.ok<double,string> 5.0 // Success (5.0, [])
-|> Returns.map (fun x -> x * 2.0 ) // Success (10.0, [])
-|> Returns.map (fun x -> x + 5.0 ) // Success (15.0, [])
-|> Returns.map (fun x -> x / 10.0 ) // Success (1.5, [])
+show "Returns.ok<double,string> 5.0 |> Returns.map (fun x -> x * 2.0 ) |> Returns.map (fun x -> x + 5.0 ) |> Returns.map (fun x -> x / 10.0 )" (Returns.ok<double,string> 5.0 |> Returns.map (fun x -> x * 2.0 ) |> Returns.map (fun x -> x + 5.0 ) |> Returns.map (fun x -> x / 10.0 ))  // => Success: 1.5 - 
 
 // ------------------------------------------------------------------------------------------------------ //
 
@@ -119,34 +121,34 @@ let checkIsLargerThan10 (x:int) =
     else Returns.ok x
 
 // Validation in SERIE (AND).
-Returns.ok 9 >>= checkIsEven >>= checkIsNegative >>= checkIsLargerThan10 // Success (9, [IsOdd])
-Returns.ok 8 >>= checkIsEven >>= checkIsNegative >>= checkIsLargerThan10 // Failure [IsEven]
-Returns.ok 11 >>= checkIsEven >>= checkIsNegative >>= checkIsLargerThan10 // Failure [AbsoluteValueExceed 10; IsOdd]
-Returns.ok -9 >>= checkIsEven >>= checkIsNegative >>= checkIsLargerThan10 //  Failure [IsNegativeValue; IsOdd]
-Returns.ok -20 >>= checkIsEven >>= checkIsNegative >>= checkIsLargerThan10 //  Failure [IsNegativeValue; IsOdd]
+show "Returns.ok 9 >>= checkIsEven >>= checkIsNegative >>= checkIsLargerThan10" (Returns.ok 9 >>= checkIsEven >>= checkIsNegative >>= checkIsLargerThan10)  // => Success: 9 - IsOdd
+show "Returns.ok 8 >>= checkIsEven >>= checkIsNegative >>= checkIsLargerThan10" (Returns.ok 8 >>= checkIsEven >>= checkIsNegative >>= checkIsLargerThan10)  // => Failure: IsEven
+show "Returns.ok 11 >>= checkIsEven >>= checkIsNegative >>= checkIsLargerThan10" (Returns.ok 11 >>= checkIsEven >>= checkIsNegative >>= checkIsLargerThan10)  // => Failure: IsOdd; AbsoluteValueExceed 10
+show "Returns.ok -9 >>= checkIsEven >>= checkIsNegative >>= checkIsLargerThan10" (Returns.ok -9 >>= checkIsEven >>= checkIsNegative >>= checkIsLargerThan10)  // => Failure: IsOdd; IsNegativeValue
+show "Returns.ok -20 >>= checkIsEven >>= checkIsNegative >>= checkIsLargerThan10" (Returns.ok -20 >>= checkIsEven >>= checkIsNegative >>= checkIsLargerThan10)  // => Failure: IsEven
 
 // Validation in SERIE (AND).
 /// <summary>Serial composition with bind.</summary>
 let combined1 = Returns.bind checkIsEven >> Returns.bind checkIsNegative >> Returns.bind checkIsLargerThan10 // f: (Returns<int,Messages> -> Returns<int,Messages>)
-Returns.ok -20 |> combined1 // Failure [IsEven]
-Returns.ok -11 |> combined1 // Failure [IsNegativeValue; IsOdd]
+show "Returns.ok -20 |> combined1" (Returns.ok -20 |> combined1)  // => Failure: IsEven
+show "Returns.ok -11 |> combined1" (Returns.ok -11 |> combined1)  // => Failure: IsOdd; IsNegativeValue
 
 // Validation in SERIE (AND).
 /// <summary>Serial composition with &gt;=&gt;.</summary>
 let combined2 = checkIsEven >=> checkIsNegative >=> checkIsLargerThan10 // f: (int -> Returns<int,Messages>)
--20 |> combined2 // Failure [IsEven]
--11 |> combined2 // Failure [IsNegativeValue; IsOdd]
+show "-20 |> combined2" (-20 |> combined2)  // => Failure: IsEven
+show "-11 |> combined2" (-11 |> combined2)  // => Failure: IsOdd; IsNegativeValue
 
 // Validation in SERIE (AND).
 /// <summary>Serial composition with &lt;=&lt; (right to left).</summary>
 let combined3 = checkIsLargerThan10 <=< checkIsNegative <=< checkIsEven // f: (int -> Returns<int,Messages>)
--20 |> combined3 // Failure [IsEven]
--11 |> combined3 // Failure [IsNegativeValue; IsOdd]
+show "-20 |> combined3" (-20 |> combined3)  // => Failure: IsEven
+show "-11 |> combined3" (-11 |> combined3)  // => Failure: IsOdd; IsNegativeValue
 
 // // Validation in PARALLEL (OR)
 /// <summary>Parallel composition with &amp;&amp;&amp;.</summary>
 let combined4 = checkIsLargerThan10 &&& checkIsNegative &&& checkIsEven // f: (int -> Returns<int,Messages>)
--100 |> combined4 // Failure [AbsoluteValueExceed 10; IsNegativeValue; IsEven]
+show "-100 |> combined4" (-100 |> combined4)  // => Failure: AbsoluteValueExceed 10; IsNegativeValue; IsEven
 
 // ------------------------------------------------------------------------------------------------------ //
 

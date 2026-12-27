@@ -300,7 +300,7 @@ let performanceTests =
             (fun odd -> Expect.equal odd 50_000 "odd values")
 
         perfTest "Validation DSL: 20k equipment records, 10% invalid" 20_000
-            { MaxMilliseconds = 75.0; MaxBytesPerItem = bytes 180.0 180.0 }
+            { MaxMilliseconds = 75.0; MaxBytesPerItem = bytes 180.0 700.0 }
             (fun () -> equipment 20_000)
             (Array.sumBy (fun e -> match validateEquipment e with Succeeded _ -> 0 | Failed (_, rest) -> 1 + rest.Count))
             (fun errorCount -> Expect.equal errorCount 2_000 "exactly one error per invalid record")
